@@ -511,7 +511,7 @@ final class McpServer {
                 String caller = CALLER_CHAT.get();
                 Sessions.Session callerSes = caller == null ? null : ChatHub.get(BuddyApp.context()).sessions.find(caller);
                 if (callerSes != null && callerSes.disabledMcps.contains(mcpId)) {
-                    send(out, 403, "application/json", "{\"error\":\"MCP server disabled for this chat\"}".getBytes(StandardCharsets.UTF_8));
+                    send(out, 403, "application/json", "{\"error\":\"MCP server disabled for this chat\"}");
                 } else {
                     // an agent's call to one of the user's own MCP servers: on to it with its key (see McpServers)
                     McpServers.relay(BuddyApp.context(), method, rawPath, headers, body, out);

@@ -1002,6 +1002,10 @@ final class ChatHub {
         if (freshReset && ses.handover == null && !ses.reseed) {
             ses.ctxUsed = 0;
             ses.ctxWindow = 0;
+            ses.lastInputTokens = 0;
+            ses.lastCacheReadTokens = 0;
+            ses.lastCacheCreateTokens = 0;
+            ses.lastOutputTokens = 0;
             add(ses, Kind.NOTE, app.getString(R.string.schedule_reset_note));
         }
         boolean unnamed = ses.title.isEmpty();
@@ -2537,9 +2541,18 @@ final class ChatHub {
                 JSONObject u = msg == null ? null : msg.optJSONObject("usage");
                 // Claude Code: what this request sent and got is how full the context is now (not a subagent's)
                 if (u != null && ev.isNull("parent_tool_use_id")) {
-                    long used = u.optLong("input_tokens") + u.optLong("cache_creation_input_tokens")
-                            + u.optLong("cache_read_input_tokens") + u.optLong("output_tokens");
-                    if (used > 0) ses.ctxUsed = used;
+                    long inTok = u.optLong("input_tokens");
+                    long crTok = u.optLong("cache_read_input_tokens");
+                    long ccTok = u.optLong("cache_creation_input_tokens");
+                    long outTok = u.optLong("output_tokens");
+                    long used = inTok + ccTok + crTok + outTok;
+                    if (used > 0) {
+                        ses.ctxUsed = used;
+                        ses.lastInputTokens = inTok;
+                        ses.lastCacheReadTokens = crTok;
+                        ses.lastCacheCreateTokens = ccTok;
+                        ses.lastOutputTokens = outTok;
+                    }
                 }
                 JSONArray content = msg == null ? null : msg.optJSONArray("content");
                 if (content == null) break;
@@ -2649,6 +2662,23 @@ final class ChatHub {
                         }
                     }
                     if (m != null && m.optLong("contextWindow") > 0) ses.ctxWindow = m.optLong("contextWindow");
+                    if (m != null) {
+                        long ri = m.optLong("inputTokens");
+                        long rc = m.optLong("cacheReadInputTokens");
+                        long rcc = m.optLong("cacheCreationInputTokens");
+                        long ro = m.optLong("outputTokens");
+                        if (ri + rc + ro > 0) {
+                            ses.totalInputTokens += ri;
+                            ses.totalCacheReadTokens += rc;
+                            ses.totalOutputTokens += ro;
+                            if (ses.lastInputTokens + ses.lastCacheReadTokens + ses.lastCacheCreateTokens == 0) {
+                                ses.lastInputTokens = ri;
+                                ses.lastCacheReadTokens = rc;
+                                ses.lastCacheCreateTokens = rcc;
+                                ses.lastOutputTokens = ro;
+                            }
+                        }
+                    }
                     sessions.save(ses);
                 }
                 boolean error = ev.optBoolean("is_error") || !"success".equals(ev.optString("subtype", "success"));
@@ -2716,9 +2746,24 @@ final class ChatHub {
                 if (warning != null) add(ses, Kind.STEP, warning);
                 break;
             }
-            case "buddy_context": // Codex, after its turn (see buddy-run): how full the context is, and its size
+            case "buddy_context": // Codex/Antigravity, after its turn (see buddy-run): how full the context is, and its size
                 if (ev.optLong("used") > 0) ses.ctxUsed = ev.optLong("used");
                 if (ev.optLong("window") > 0) ses.ctxWindow = ev.optLong("window");
+                if (ev.has("input") || ev.has("cache_read") || ev.has("output")) {
+                    long bi = ev.optLong("input");
+                    long bcr = ev.optLong("cache_read");
+                    long bcc = ev.optLong("cache_create");
+                    long bo = ev.optLong("output");
+                    if (bi + bcr + bcc + bo > 0) {
+                        ses.lastInputTokens = bi;
+                        ses.lastCacheReadTokens = bcr;
+                        ses.lastCacheCreateTokens = bcc;
+                        ses.lastOutputTokens = bo;
+                        ses.totalInputTokens += bi;
+                        ses.totalCacheReadTokens += bcr;
+                        ses.totalOutputTokens += bo;
+                    }
+                }
                 sessions.save(ses);
                 break;
             case "buddy_step": // a line from the helper under the steps (Antigravity: a refused step)
@@ -3325,6 +3370,62 @@ final class ChatHub {
         ses.scheduledRun = false;
         ses.quietRun = false;
         ses.quietSaid = false;
+        maybeAutoCompact(ses, handed);
+    }
+
+    int effectiveAutoCompactLimit(Sessions.Session ses) {
+        if (ses == null) return 0;
+        if (ses.autoCompactTokens < 0) return 0;
+        return ses.autoCompactTokens > 0 ? ses.autoCompactTokens : Prefs.autoCompactTokens(app);
+    }
+
+    private void maybeAutoCompact(Sessions.Session ses, boolean handed) {
+        if (handed || ses.running || !ses.parent.isEmpty() || "stopped".equals(ses.outcome)) {
+            if (ses.autoCompacting && !ses.running) ses.autoCompacting = false;
+            return;
+        }
+        if (ses.autoCompacting) {
+            ses.autoCompacting = false;
+            return;
+        }
+        int limit = effectiveAutoCompactLimit(ses);
+        if (limit <= 0 || ses.ctxUsed < limit) return;
+        if ("claude".equals(ses.backend)) {
+            ses.autoCompacting = true;
+            add(ses, Kind.NOTE, app.getString(R.string.token_auto_compact_note, Models.tokens(ses.ctxUsed), Models.tokens(limit)));
+            main.postDelayed(() -> {
+                if (ses.running || !sessions.all.contains(ses)) {
+                    ses.autoCompacting = false;
+                    return;
+                }
+                String err = send(ses, "/compact");
+                if (err != null) ses.autoCompacting = false;
+            }, 400);
+        } else if (!ses.reseed) {
+            ses.reseed = true;
+            add(ses, Kind.NOTE, app.getString(R.string.token_auto_reset_note, Models.tokens(ses.ctxUsed), Models.tokens(limit)));
+            sessions.save(ses);
+        }
+    }
+
+    void resetSessionNow(Sessions.Session ses) {
+        if (ses == null || ses.running) return;
+        ses.reseed = true;
+        ses.ctxUsed = 0;
+        ses.lastInputTokens = 0;
+        ses.lastCacheReadTokens = 0;
+        ses.lastCacheCreateTokens = 0;
+        ses.lastOutputTokens = 0;
+        add(ses, Kind.NOTE, app.getString(R.string.token_reset_queued_note));
+        sessions.save(ses);
+        changed();
+    }
+
+    void setAutoCompactTokens(Sessions.Session ses, int tokens) {
+        if (ses == null) return;
+        ses.autoCompactTokens = tokens;
+        sessions.save(ses);
+        changed();
     }
 
     void add(Sessions.Session ses, Kind kind, String text) {

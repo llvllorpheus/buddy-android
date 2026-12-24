@@ -164,6 +164,7 @@ public class ChatActivity extends Screen implements ChatHub.Listener, Browser.Li
     };
     /** The empty-chat hint, while the chat has no messages. */
     private TextView hint;
+    private TextView tokenHud;
     private Button mic;
     private LinearLayout pill;
     private VoiceBar voiceBar;
@@ -272,6 +273,15 @@ public class ChatActivity extends Screen implements ChatHub.Listener, Browser.Li
         FullFeatures full = Edition.full();
         extras = full == null ? null : full.chatExtras(this, hub, ses);
         if (extras != null) extras.chip(chips);
+        tokenHud = monoText(this, "", 11, MUTED);
+        tokenHud.setSingleLine(true);
+        tokenHud.setPaddingRelative(dp(this, 7), dp(this, 3), dp(this, 7), dp(this, 3));
+        tokenHud.setBackground(rounded(this, CARD, 10));
+        tokenHud.setVisibility(View.GONE);
+        tokenHud.setOnClickListener(v -> chooseModel());
+        LinearLayout.LayoutParams thp = wrap();
+        thp.setMarginStart(dp(this, 5));
+        chips.addView(tokenHud, thp);
         LinearLayout.LayoutParams cp = wrap();
         cp.topMargin = dp(this, 3);
         titles.addView(chips, cp);
@@ -1507,15 +1517,57 @@ public class ChatActivity extends Screen implements ChatHub.Listener, Browser.Li
             c.addView(new View(this), new LinearLayout.LayoutParams(1, dp(this, 12)));
         }
         int ctx = Models.contextPercent(ses);
-        if (ctx >= 0) { // how full the conversation is; Claude Code can also compact it on request
+        if (ctx >= 0 || ses.ctxUsed > 0 || ses.totalInputTokens + ses.totalCacheReadTokens > 0) { // how full the conversation is, cache metrics, and auto-compact
             c.addView(sectionLabel(this, getString(R.string.chat_context)));
-            TextView cu = text(this, getString(R.string.chat_context_used, Models.tokens(ses.ctxUsed),
-                    Models.tokens(ses.ctxWindow), ctx), 14, TEXT);
-            cu.setPaddingRelative(0, dp(this, 2), 0, 0);
-            c.addView(cu);
+            if (ctx >= 0) {
+                TextView cu = text(this, getString(R.string.chat_context_used, Models.tokens(ses.ctxUsed),
+                        Models.tokens(ses.ctxWindow), ctx), 14, TEXT);
+                cu.setPaddingRelative(0, dp(this, 2), 0, 0);
+                c.addView(cu);
+            } else if (ses.ctxUsed > 0) {
+                TextView cu = text(this, Models.tokens(ses.ctxUsed) + " tokens", 14, TEXT);
+                cu.setPaddingRelative(0, dp(this, 2), 0, 0);
+                c.addView(cu);
+            }
+            int hit = ses.cacheHitPercent();
+            if (ses.lastInputTokens + ses.lastCacheReadTokens + ses.lastCacheCreateTokens + ses.lastOutputTokens > 0) {
+                String lastLine = getString(R.string.token_last_turn_breakdown,
+                        Models.tokens(ses.lastInputTokens),
+                        Models.tokens(ses.lastCacheReadTokens),
+                        Models.tokens(ses.lastCacheCreateTokens),
+                        Models.tokens(ses.lastOutputTokens),
+                        hit >= 0 ? hit + "%" : "—");
+                TextView lb = monoText(this, lastLine, 12, hit >= 70 ? OK : (hit >= 0 && hit < 50 ? EngineUi.AMBER : MUTED));
+                lb.setPaddingRelative(0, dp(this, 4), 0, 0);
+                c.addView(lb);
+            }
+            if (ses.totalInputTokens + ses.totalCacheReadTokens + ses.totalOutputTokens > 0) {
+                String totLine = getString(R.string.token_session_totals,
+                        Models.tokens(ses.totalInputTokens),
+                        Models.tokens(ses.totalCacheReadTokens),
+                        Models.tokens(ses.totalOutputTokens));
+                TextView tb = monoText(this, totLine, 12, MUTED);
+                tb.setPaddingRelative(0, dp(this, 2), 0, 0);
+                c.addView(tb);
+            }
             TextView ch = text(this, getString(R.string.chat_context_help, ses.brainName()), 13, MUTED);
-            ch.setPaddingRelative(0, dp(this, 2), 0, dp(this, 8));
+            ch.setPaddingRelative(0, dp(this, 4), 0, dp(this, 8));
             c.addView(ch);
+            TextView acl = sectionLabel(this, getString(R.string.token_auto_compact_label));
+            acl.setPaddingRelative(0, dp(this, 4), 0, dp(this, 4));
+            c.addView(acl);
+            String curThr = ses.autoCompactTokens < 0 ? "-1" : ses.autoCompactTokens == 0 ? String.valueOf(Prefs.autoCompactTokens(this)) : String.valueOf(ses.autoCompactTokens);
+            if (!"-1".equals(curThr) && !"60000".equals(curThr) && !"90000".equals(curThr) && !"120000".equals(curThr)) curThr = "90000";
+            c.addView(segmented(this, new String[][]{
+                    {"-1", getString(R.string.maint_off)},
+                    {"60000", "60k"},
+                    {"90000", "90k"},
+                    {"120000", "120k"}}, curThr, false, v -> {
+                hub.setAutoCompactTokens(ses, Integer.parseInt(v));
+                refresh();
+            }), full());
+            LinearLayout ctxBtns = row(this);
+            ctxBtns.setPaddingRelative(0, dp(this, 10), 0, 0);
             if ("claude".equals(ses.backend) && !ses.running) {
                 Button compact = button(this, getString(R.string.chat_context_compact), false);
                 compact.setOnClickListener(v -> {
@@ -1523,8 +1575,19 @@ public class ChatActivity extends Screen implements ChatHub.Listener, Browser.Li
                     String err = hub.send(ses, "/compact");
                     if (err != null) Toast.makeText(this, err, Toast.LENGTH_LONG).show();
                 });
-                c.addView(compact, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(this, 44)));
+                LinearLayout.LayoutParams cmp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(this, 44));
+                cmp.setMarginEnd(dp(this, 8));
+                ctxBtns.addView(compact, cmp);
             }
+            if (!ses.running) {
+                Button reset = button(this, getString(R.string.token_reset_session), false);
+                reset.setOnClickListener(v -> {
+                    d[0].dismiss();
+                    hub.resetSessionNow(ses);
+                });
+                ctxBtns.addView(reset, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(this, 44)));
+            }
+            if (ctxBtns.getChildCount() > 0) c.addView(ctxBtns, full());
             c.addView(new View(this), new LinearLayout.LayoutParams(1, dp(this, 12)));
         }
         String[][] efforts = Models.efforts(ses);
@@ -4060,6 +4123,20 @@ public class ChatActivity extends Screen implements ChatHub.Listener, Browser.Li
                 if (named) linux.setPaddingRelative(dp(this, 6), dp(this, 3), dp(this, 8), dp(this, 3));
                 else linux.setPaddingRelative(dp(this, 7), dp(this, 4), dp(this, 7), dp(this, 4));
                 linux.setContentDescription(getString(R.string.chat_linux_tools));
+            }
+        }
+        if (tokenHud != null) {
+            boolean showHud = Prefs.showTokenHud(this) && ses.ctxUsed > 0;
+            tokenHud.setVisibility(showHud ? View.VISIBLE : View.GONE);
+            if (showHud) {
+                int hit = ses.cacheHitPercent();
+                String label = Models.tokens(ses.ctxUsed) + (hit >= 0 ? " · " + hit + "%" : "");
+                tokenHud.setText(label);
+                int limit = hub.effectiveAutoCompactLimit(ses);
+                int color = (limit > 0 && ses.ctxUsed >= limit * 9L / 10L) ? ERR
+                        : ((limit > 0 && ses.ctxUsed >= limit * 3L / 4L) || (hit >= 0 && hit < 50)) ? EngineUi.AMBER
+                        : (hit >= 70 ? OK : MUTED);
+                tokenHud.setTextColor(color);
             }
         }
         String usageKey = ChatUsage.key(ses);

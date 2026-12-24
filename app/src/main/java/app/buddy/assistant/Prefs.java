@@ -1387,4 +1387,22 @@ final class Prefs {
     static void setPruneScreens(Context c, boolean on) {
         sp(c).edit().putBoolean("prune_screens", on).apply();
     }
+
+    /** Default auto-compact/reset threshold in tokens (0 = off). */
+    static int autoCompactTokens(Context c) {
+        return sp(c).getInt("auto_compact_tokens", 90000);
+    }
+
+    static void setAutoCompactTokens(Context c, int tokens) {
+        sp(c).edit().putInt("auto_compact_tokens", Math.max(0, tokens)).apply();
+    }
+
+    /** Show the compact token & cache-hit HUD pill in chat header. */
+    static boolean showTokenHud(Context c) {
+        return sp(c).getBoolean("show_token_hud", true);
+    }
+
+    static void setShowTokenHud(Context c, boolean on) {
+        sp(c).edit().putBoolean("show_token_hud", on).apply();
+    }
 }

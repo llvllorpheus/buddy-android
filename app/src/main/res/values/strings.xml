@@ -3602,4 +3602,13 @@
     <string name="token_lean_screen_info">Compact read_screen output with shorter labels (global).</string>
     <string name="token_prune_screens">Prune stale screen dumps</string>
     <string name="token_prune_screens_info">Replaces old read_screen outputs after 5 min idle (cache-safe).</string>
+
+    <!-- Token & cache-hit HUD and auto-compact threshold. -->
+    <string name="token_last_turn_breakdown">Last turn: in %1$s · cache %2$s · write %3$s · out %4$s (%5$s hit)</string>
+    <string name="token_session_totals">Session total: in %1$s · cache %2$s · out %3$s</string>
+    <string name="token_auto_compact_label">Auto-compact threshold</string>
+    <string name="token_auto_compact_note">Auto-compacting context (%1$s / %2$s threshold)</string>
+    <string name="token_auto_reset_note">Context threshold reached (%1$s / %2$s) — next message starts a fresh session with summary</string>
+    <string name="token_reset_session">Reset session now</string>
+    <string name="token_reset_queued_note">Fresh session queued — your next message will start clean with summary</string>
 </resources>

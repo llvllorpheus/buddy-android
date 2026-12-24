@@ -164,6 +164,19 @@ final class Sessions {
         String actualModel = "";
         /** How much of the model's context the conversation fills, and its size, in tokens (0: the agent hasn't said). */
         long ctxUsed, ctxWindow;
+        /** Token & cache metrics for the last turn and cumulative session totals. */
+        long lastInputTokens, lastCacheReadTokens, lastCacheCreateTokens, lastOutputTokens;
+        long totalInputTokens, totalCacheReadTokens, totalOutputTokens;
+        /** Per-chat auto-compact threshold in tokens: 0 = follow Prefs.autoCompactTokens, -1 = off. */
+        int autoCompactTokens;
+        /** Guard so auto-compacting does not trigger recursively. Runtime. */
+        boolean autoCompacting;
+
+        int cacheHitPercent() {
+            long denom = lastInputTokens + lastCacheReadTokens + lastCacheCreateTokens;
+            if (denom <= 0) return -1;
+            return (int) Math.round(100.0 * lastCacheReadTokens / denom);
+        }
         /** Android closed Buddy while the agent was working: the chat offers to continue (see ChatHub.resume). */
         boolean interrupted;
         /** Incognito: deleted, with what the agent kept of it, when Buddy starts again (see ChatHub). */
@@ -741,6 +754,10 @@ final class Sessions {
         }
         JSONObject o = new JSONObject().put("id", s.id).put("backend", s.backend).put("title", s.title).put("model", s.model)
                 .put("effort", s.effort).put("actual_model", s.actualModel).put("ctx_used", s.ctxUsed).put("ctx_window", s.ctxWindow)
+                .put("last_in", s.lastInputTokens).put("last_cache_read", s.lastCacheReadTokens)
+                .put("last_cache_create", s.lastCacheCreateTokens).put("last_out", s.lastOutputTokens)
+                .put("total_in", s.totalInputTokens).put("total_cache_read", s.totalCacheReadTokens)
+                .put("total_out", s.totalOutputTokens).put("auto_compact_tokens", s.autoCompactTokens)
                 .put("interrupted", s.interrupted).put("incognito", s.incognito).put("dev", s.dev).put("awake", s.awake).put("keep_files", s.keepFiles).put("folder", s.folder).put("own_folder", s.ownFolder).put("wants_own", s.wantsOwn).put("made_folder", s.madeFolder).put("edit_copy", s.editCopy).put("auto_named", s.autoNamed).put("background", s.background).put("approvals", s.approvals).put("shell_ask", s.shellAsk).put("handover", s.handover == null ? "" : s.handover).put("reseed", s.reseed)
                 .put("next_agent", s.nextAgent).put("next_model", s.nextModel == null ? JSONObject.NULL : s.nextModel)
                 .put("handover_model", s.handoverModel).put("handover_effort", s.handoverEffort)
@@ -792,6 +809,14 @@ final class Sessions {
         s.actualModel = o.optString("actual_model");
         s.ctxUsed = o.optLong("ctx_used");
         s.ctxWindow = o.optLong("ctx_window");
+        s.lastInputTokens = o.optLong("last_in");
+        s.lastCacheReadTokens = o.optLong("last_cache_read");
+        s.lastCacheCreateTokens = o.optLong("last_cache_create");
+        s.lastOutputTokens = o.optLong("last_out");
+        s.totalInputTokens = o.optLong("total_in");
+        s.totalCacheReadTokens = o.optLong("total_cache_read");
+        s.totalOutputTokens = o.optLong("total_out");
+        s.autoCompactTokens = o.optInt("auto_compact_tokens");
         s.interrupted = o.optBoolean("interrupted");
         s.incognito = o.optBoolean("incognito");
         // a chat from before Linux tools were per chat gets what the one switch in Settings gave every chat

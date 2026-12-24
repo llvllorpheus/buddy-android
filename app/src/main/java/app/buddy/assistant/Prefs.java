@@ -534,7 +534,7 @@ final class Prefs {
      */
     static String tapAction(Context c) {
         String a = sp(c).getString("tap_action", null);
-        return a != null ? a : sp(c).getBoolean("tap_to_talk", false) ? "talk" : "panel";
+        return a != null ? a : sp(c).getBoolean("tap_to_talk", false) ? "talk" : "app";
     }
 
     static void setTapAction(Context c, String action) {

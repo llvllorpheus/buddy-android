@@ -1158,6 +1158,14 @@ final class Bubble extends Cards implements ChatHub.Listener {
             openUnlocked = true;
             return;
         }
+        boolean overlayOnly = pendingConfirm != null && (cardChat == null || handsOn);
+        if (!overlayOnly) {
+            Sessions.Session call = CodexLive.session();
+            if (call != null && call != sessions.current && pendingConfirm == null) hub.select(call);
+            else if (pendingConfirm != null && cardChat != null && cardChat != sessions.current) hub.select(cardChat);
+            openInApp(false);
+            return;
+        }
         if (expanded) return;
         Sessions.Session call = CodexLive.session(); // during a live call the bubble opens its chat (unless a chat
         if (call != null && call != sessions.current && pendingConfirm == null) hub.select(call); // asks for an OK)
@@ -1813,7 +1821,7 @@ final class Bubble extends Cards implements ChatHub.Listener {
         // the spoken conversation (CodexLive) next to Talk's one request; ended from here too
         if (CodexLive.on()) acts.add(new RadialMenu.Action(R.drawable.ms_graphic_eq, svc.getString(R.string.menu_end_live), true, () -> CodexLive.end(null)));
         else if (hub.runningCount() == 0 && liveReady()) acts.add(new RadialMenu.Action(R.drawable.ms_graphic_eq, svc.getString(R.string.live_option), false, this::goLive));
-        acts.add(new RadialMenu.Action(R.drawable.ms_chat_bubble, svc.getString(R.string.menu_open_chat), false, this::expand));
+        acts.add(new RadialMenu.Action(R.drawable.ms_chat_bubble, svc.getString(R.string.menu_open_chat), false, this::openCurrentInApp));
         acts.add(new RadialMenu.Action(R.drawable.ms_add, svc.getString(R.string.main_new_chat), false, this::openNewChatFromMenu));
         acts.add(new RadialMenu.Action(R.drawable.ms_forum, svc.getString(R.string.menu_open_chat_list), false, this::openChatListFromMenu));
         acts.add(new RadialMenu.Action(R.drawable.ms_close, svc.getString(R.string.menu_hide), false, this::dismissToNotification));
@@ -1825,23 +1833,43 @@ final class Bubble extends Cards implements ChatHub.Listener {
                 () -> ((View) face.getParent()).animate().scaleX(1f).scaleY(1f).setDuration(160).start());
     }
 
+    private void openCurrentInApp() {
+        selectStatusChat();
+        openInApp(false);
+    }
+
     private void openNewChatFromMenu() {
-        expand();
-        if (!expanded) return; // locked screen
-        showNewChat(false);
+        if (locked) {
+            openUnlocked = true;
+            return;
+        }
+        collapse();
+        String agent = SetupState.onlyReady(svc);
+        if (agent == null && Prefs.newChatDefaultAgent(svc) && SetupState.signedIn(svc, Prefs.backend(svc))) {
+            agent = Prefs.backend(svc);
+        }
+        if (agent != null) {
+            Sessions.Session s = hub.create(agent, true, Prefs.devMode(svc));
+            svc.startActivity(new android.content.Intent(svc, ChatActivity.class)
+                    .putExtra("id", s.id)
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
+        } else {
+            svc.startActivity(new android.content.Intent(svc, MainActivity.class)
+                    .putExtra("newChat", true)
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
+        }
     }
 
     private void openChatListFromMenu() {
-        expand();
-        if (!expanded) return; // locked screen
-        showingList = true;
-        picking = false;
-        pickingModel = false;
-        hideKeyboard();
-        renderSessionList();
-        showListMode();
-        updateViewing();
-        updateHeader();
+        if (locked) {
+            openUnlocked = true;
+            return;
+        }
+        Prefs.setLeftChat(svc, null);
+        collapse();
+        svc.startActivity(new android.content.Intent(svc, MainActivity.class)
+                .putExtra("chatList", true)
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK | android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP));
     }
 
     /** The bubble's 🎙 while a task runs: say something, it goes to the working agent (ChatHub.addNote). */
@@ -1956,10 +1984,23 @@ final class Bubble extends Cards implements ChatHub.Listener {
         }
         if (pendingConfirm != null || hub.runningCount() > 0 || CodexLive.on()) expand();
         else if (live && liveReady()) goLive();
-        else if (expanded || !Prefs.bubbleEnabled(svc)) { // panel open, or the bubble switched off (dragged
-            expand();                                       // onto ✕): the chat's own mic listens. (Only hidden because one of
-            // Buddy's screens is open, it listens beside the bubble as anywhere: talk() brings it up for that.)
+        else if (expanded) {
             if (!Voice.listening()) toggleMic();
+        } else if (!Prefs.bubbleEnabled(svc)) {
+            Sessions.Session ses = sessions.current;
+            if (ses == null) {
+                String agent = Prefs.backend(svc);
+                if (!SetupState.signedIn(svc, agent)) agent = SetupState.onlyReady(svc);
+                if (agent != null) ses = hub.create(agent, true, Prefs.devMode(svc));
+            }
+            if (ses != null) {
+                svc.startActivity(new android.content.Intent(svc, ChatActivity.class)
+                        .putExtra("id", ses.id)
+                        .putExtra(ChatActivity.LISTEN, ChatActivity.TALK)
+                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK | android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP));
+            } else {
+                openChatListFromMenu();
+            }
         } else if (!talkListening) talk(true);
     }
 
@@ -2974,6 +3015,14 @@ final class Bubble extends Cards implements ChatHub.Listener {
 
     /** step: the message whose step opens on the whole screen there (its place in the chat), or -1. */
     private void openInApp(boolean attach, java.util.ArrayList<String> files, int step) {
+        if (locked) {
+            openUnlocked = true;
+            return;
+        }
+        if (sessions.current == null) {
+            openChatListFromMenu();
+            return;
+        }
         // an incognito chat's change or answer, being typed with another chat shown, stays in the box for its card
         boolean stays = drafts.lent() && cardChat != null && cardChat.incognito && cardChat != sessions.current;
         String draft = stays ? "" : quoting.around(input.getText().toString()); // (a quote goes along, as it would be sent)

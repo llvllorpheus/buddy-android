@@ -694,13 +694,13 @@ public class SetupActivity extends Screen implements Account.Listener, RemoteSes
         String m = Prefs.reviewerModel(this, h);
         Providers.P svc = reviewerService(this, h);
         String shown = svc != null ? Models.label(h, Providers.ref(svc, svc.defaultModel()))
-                : !m.isEmpty() ? Models.label(h, m) : "claude".equals(h) ? "Haiku" : getString(R.string.agents_small_codex);
+                : !m.isEmpty() ? Models.label(h, m) : "claude".equals(h) ? "Haiku" : "agy".equals(h) ? Reviewer.agyDefaultLabel(this) : getString(R.string.agents_small_codex);
         t.addView(title(this, getString(R.string.agents_small, shown), 15));
         t.addView(text(this, getString(m.isEmpty() && svc == null ? R.string.agents_small_info_cheap : R.string.agents_small_info,
                 Account.nameOf(h)) + " " + getString(R.string.agents_small_names), 13, MUTED));
         if (svc == null) {
             r.addView(pill(getString(R.string.agents_change), v -> modelSheet(this, h, m, getString("claude".equals(h)
-                    ? R.string.reviewer_default_claude : R.string.reviewer_default_codex), false, picked -> {
+                    ? R.string.reviewer_default_claude : "agy".equals(h) ? R.string.reviewer_default_agy : R.string.reviewer_default_codex), false, picked -> {
                 Prefs.setReviewerModel(this, h, picked);
                 render();
             })));

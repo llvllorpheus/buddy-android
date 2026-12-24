@@ -1522,6 +1522,7 @@
     <string name="reviewer_default_claude">Haiku: quick and light. Recommended.</string>
     <!-- In the reviewer's model picker, the first choice ("Default") described, for Codex. -->
     <string name="reviewer_default_codex">A small, quick model. Recommended.</string>
+    <string name="reviewer_default_agy">Fast Antigravity model (default)</string>
     <!-- Title of the button rules screen, and of the row that opens it. -->
     <string name="perms_button_rules">Button rules</string>
     <!-- Next to “Button rules”: how many buttons are on each list. %1$d = on the “Always ask” list, %2$d = on the “Never ask” list. -->
@@ -2583,10 +2584,11 @@
     <string name="agents_small_info_cheap">A cheaper model, run by %1$s.</string>
     <string name="agents_small_info">Run by %1$s.</string>
     <!-- Added after either of the two lines above: the same small model gives a new chat its short name. -->
-    <string name="agents_small_names">Claude Code and Codex also name their own new chats, with one small request each.</string>
+    <string name="agents_small_names">Claude Code, Codex, and Antigravity also name their own new chats, with one small request each.</string>
     <string name="agents_small_codex">Codex’s small model</string>
-    <string name="agents_small_none">Safety checks need Claude Code or Codex</string>
-    <string name="agents_small_none_info">They run the checks for apps set to Smart. Set up either one.</string>
+    <string name="agents_small_agy">a fast Antigravity model</string>
+    <string name="agents_small_none">Safety checks need Claude Code, Codex, or Antigravity</string>
+    <string name="agents_small_none_info">They run the checks for apps set to Smart. Set up any one of them.</string>
     <string name="agents_pick_title">New chats use</string>
     <string name="agents_pick_set_up">Not set up yet: tap to set it up</string>
     <string name="agents_connected">Connected</string>

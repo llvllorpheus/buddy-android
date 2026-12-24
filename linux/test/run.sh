@@ -432,6 +432,42 @@ rm -f "$H/tools.json"
 check tools-last-answer "$(names)" 'phone_ prefix: phone_ask and phone_share. Always call them by these exact names'
 check tools-last-answer-agy "$(allowed)" 'mcp(phone/ask) mcp(phone/share) mcp(phone/browser_open) mcp(phone/browser_read)'
 
+# Antigravity notification-rule sandbox: deny non-phone tools, empty cwd, PreToolUse hook, --disable-slash-commands,
+# and clean up hooks when the same session runs as a normal user chat afterward.
+cat > "$H/.local/bin/agy" <<EOF
+#!$H/bin/bash
+printf '%s\n' "\$@" > "$H/agy-args"
+pwd > "$H/agy-cwd"
+cp "\$HOME/.gemini/antigravity-cli/settings.json" "$H/agy-settings.json"
+EOF
+chmod +x "$H/.local/bin/agy"
+rm -rf "$H/.buddy/sessions/runagyrule"
+mkdir -p "$H/.gemini/config"
+echo "secret" > "$H/.gemini/config/user-rule.md"
+HOME=$H BUDDY_TEST_EVENTS="$H/events-agy-rule" bash ../buddy-run test ask runagyrule agy rule hi >/dev/null 2>&1
+RS="$H/.buddy/sessions/runagyrule"
+RG="$RS/agy-home/.gemini/config/rule-guard.sh"
+check agy-rule-deny "$(jq -c '.permissions.deny' "$H/agy-settings.json")" '["command(*)","write_file(*)","read_url(*)","execute_url(*)","download_url(*)"]'
+check agy-rule-flags "$(jq -r '[.allowNonWorkspaceAccess, .disableSlashCommands] | join(",")' "$H/agy-settings.json") $(grep -cx -- '--disable-slash-commands' "$H/agy-args") $(grep -cx -- '--dangerously-skip-permissions' "$H/agy-args")" 'false,true 1 0'
+check agy-rule-allow "$(jq -r '.permissions.allow | join(" ")' "$H/agy-settings.json")" "mcp(phone/ask) mcp(phone/share) mcp(phone/browser_open) mcp(phone/browser_read) read_file($RS/agy-home/.gemini/antigravity-cli/brain) read_file($RS/agy-home/.gemini/antigravity-cli/mcp/phone)"
+check agy-rule-cwd "$(cat "$H/agy-cwd")" "$RS/rule-empty"
+check agy-rule-no-user-cfg "$([ ! -e "$RS/agy-home/.gemini/config/user-rule.md" ] && [ -s "$RS/agy-home/.gemini/config/hooks.json" ] && [ -x "$RG" ] && echo ok)" ok
+guard_dec() { printf '%s' "$1" | sh "$RG" | jq -r .decision; }
+check agy-guard-phone "$(guard_dec '{"toolCall":{"name":"call_mcp_tool","args":{"ServerName":"phone","ToolName":"read_screen"}}}')" allow
+check agy-guard-other-mcp "$(guard_dec '{"toolCall":{"name":"call_mcp_tool","args":{"ServerName":"serxing","ToolName":"web_search"}}}')" deny
+check agy-guard-cmd "$(guard_dec '{"toolCall":{"name":"run_command","args":{"CommandLine":"ls"}}}')" deny
+check agy-guard-web "$(guard_dec '{"toolCall":{"name":"search_web","args":{"query":"test"}}}')" deny
+check agy-guard-etc "$(guard_dec '{"toolCall":{"name":"read_file","args":{"Path":"/etc/passwd"}}}')" deny
+check agy-guard-traversal "$(guard_dec "{\"toolCall\":{\"name\":\"read_file\",\"args\":{\"Path\":\"$RS/agy-home/.gemini/antigravity-cli/brain/../antigravity-oauth-token\"}}}")" deny
+check agy-guard-brain "$(guard_dec "{\"toolCall\":{\"name\":\"read_file\",\"args\":{\"Path\":\"$RS/agy-home/.gemini/antigravity-cli/brain/c1/output.txt\"}}}")" allow
+check agy-guard-mcp-schema "$(guard_dec "{\"toolCall\":{\"name\":\"read_file\",\"args\":{\"Path\":\"$RS/agy-home/.gemini/antigravity-cli/mcp/phone/read_screen.json\"}}}")" allow
+HOME=$H BUDDY_TEST_EVENTS="$H/events-agy-rule" bash ../buddy-run test ask runagyrule agy 1 hi >/dev/null 2>&1
+check agy-rule-hook-cleared "$([ ! -e "$RS/agy-home/.gemini/config/hooks.json" ] && [ ! -e "$RG" ] && echo ok)" ok
+rm -f "$H/.gemini/config/user-rule.md"
+printf '#!%s\njq -c .permissions.allow "$HOME/.gemini/antigravity-cli/settings.json" > "%s/agy-got"\n[ "$1" = -p ] && printf "%%s" "$2" > "%s/agy-prompt"\n' \
+  "$H/bin/bash" "$H" "$H" > "$H/.local/bin/agy"
+chmod +x "$H/.local/bin/agy"
+
 # The build note of a model on the phone ends with how this app installs an app (~/.buddy/lite-install.md), and for one
 # that loads its tools, with the group those are in; a lite chat on another service has none. The command tool goes by the
 # name OpenCode has for it (2: shell, 1: bash), but for Qwen4, whose text stays as it was. A rule's run hears of no browser

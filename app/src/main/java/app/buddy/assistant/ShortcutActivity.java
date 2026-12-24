@@ -22,6 +22,7 @@ import android.view.Display;
  */
 public final class ShortcutActivity extends Activity {
     static final String TALK = "app.buddy.assistant.shortcut.TALK", NEW_CHAT = "app.buddy.assistant.shortcut.NEW_CHAT",
+            CHAT_LIST = "app.buddy.assistant.shortcut.CHAT_LIST",
             BUBBLE = "app.buddy.assistant.shortcut.BUBBLE", ROUTINE = "app.buddy.assistant.shortcut.ROUTINE";
 
     @Override
@@ -55,6 +56,10 @@ public final class ShortcutActivity extends Activity {
             case NEW_CHAT:
                 used("new_chat");
                 newChat();
+                break;
+            case CHAT_LIST:
+                used("chat_list");
+                openChatList();
                 break;
             case BUBBLE:
             case ROUTINE: // (the full Buddy's; no other app offers them)
@@ -92,6 +97,14 @@ public final class ShortcutActivity extends Activity {
         boolean there = screen == null ? listen(this, false)
                 : screen.controlActive() ? screen.expand() : screen.assist("live".equals(Prefs.assistMode(this)));
         if (!there) openBuddy(false);
+    }
+
+    /** Open the main chat list directly, without resuming the last left chat. */
+    private void openChatList() {
+        Prefs.setLeftChat(this, null);
+        startActivity(new Intent(this, MainActivity.class)
+                .putExtra("chatList", true)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP));
     }
 
     /** A new chat with the default agent, or the one agent set up; else the list to pick from (as New chat in Buddy). */

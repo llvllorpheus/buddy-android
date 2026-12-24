@@ -210,6 +210,7 @@
     <string name="activity_browser_reading">Reading the page</string>
 
     <string name="menu_open_chat">Open chat</string>
+    <string name="menu_open_chat_list">Chat list</string>
     <!-- Hides the bubble; a notification brings it back. -->
     <string name="menu_hide">Hide</string>
 
@@ -2445,6 +2446,8 @@
     <string name="shortcut_talk_long">Talk to Buddy</string>
     <string name="shortcut_bubble">Bubble</string>
     <string name="shortcut_bubble_long">Show the bubble</string>
+    <string name="shortcut_chat_list">Chat list</string>
+    <string name="shortcut_chat_list_long">Open chat list</string>
     <string name="hub_tool_routine">Looking at routines</string>
     <string name="hub_tool_routine_run">Running “%1$s”</string>
     <string name="hub_tool_routine_save">Saving the routine “%1$s”</string>

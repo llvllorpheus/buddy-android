@@ -145,11 +145,12 @@ public class ToolsActivity extends Screen {
             };
             for (int i = 0; i < presets.length; i++) {
                 final String pid = presets[i][0];
-                android.widget.Button pb = button(this, presets[i][1], false);
+                final String plabel = presets[i][1];
+                android.widget.Button pb = button(this, plabel, false);
                 pb.setSingleLine(true);
                 pb.setOnClickListener(v -> {
                     ChatHub.get(this).applyToolPreset(chat, pid);
-                    Toast.makeText(this, presets[i][1], Toast.LENGTH_SHORT).show();
+                    Toast.makeText(this, plabel, Toast.LENGTH_SHORT).show();
                     build();
                 });
                 LinearLayout.LayoutParams pbp = new LinearLayout.LayoutParams(0, dp(this, 40), 1);

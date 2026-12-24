@@ -1933,9 +1933,9 @@ final class Account {
     }
 
     /** Can run notification rules? A rule's run works for someone else's message and gets no shell, files or web;
-     *  Buddy can't yet hold Antigravity to that (only its allow list is known), so its chats are for the user only. */
+     *  Antigravity enforces this with permissions.deny, an empty working directory, and a PreToolUse hook. */
     boolean runsRules() {
-        return !agy();
+        return true;
     }
 
     /** Signs in with a code pasted from the browser page (Claude Code, Antigravity). */

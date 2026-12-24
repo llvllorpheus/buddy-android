@@ -309,7 +309,7 @@ final class WebSettings {
         String model = Prefs.reviewerModel(c, agent);
         Providers.P service = SetupActivity.reviewerService(c, agent);
         String name = service != null ? Models.label(agent, Providers.ref(service, service.defaultModel()))
-                : !model.isEmpty() ? Models.label(agent, model) : "claude".equals(agent) ? "Haiku" : t(R.string.agents_small_codex);
+                : !model.isEmpty() ? Models.label(agent, model) : "claude".equals(agent) ? "Haiku" : "agy".equals(agent) ? Reviewer.agyDefaultLabel(c) : t(R.string.agents_small_codex);
         String title = t(R.string.agents_small, name);
         String info = t(model.isEmpty() && service == null ? R.string.agents_small_info_cheap : R.string.agents_small_info,
                 Account.nameOf(agent)) + " " + t(R.string.agents_small_names);
@@ -752,7 +752,7 @@ final class WebSettings {
         link(R.string.perms_button_rules, R.string.perms_rules_intro, "buttons");
         ArrayList<String[]> reviewers = new ArrayList<>();
         reviewers.add(new String[]{"same", t(R.string.perms_reviewer_same)});
-        for (String id : new String[]{"claude","codex"}) if (SetupState.signedIn(c, id)) {
+        for (String id : new String[]{"claude","codex","agy"}) if (SetupState.signedIn(c, id)) {
             reviewers.add(new String[]{id, Account.nameOf(id)});
             choice("model." + id, t(R.string.chat_model_title, Account.nameOf(id)), t(R.string.perms_smart_reviewer),
                     Prefs.reviewerModel(c, id), Models.options(id, true).toArray(new String[0][]), v -> Prefs.setReviewerModel(c, id, v),

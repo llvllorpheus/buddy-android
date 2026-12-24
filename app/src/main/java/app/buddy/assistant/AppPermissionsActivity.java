@@ -97,8 +97,8 @@ public class AppPermissionsActivity extends Screen {
         // a reviewer that isn't signed in is greyed out
         java.util.Set<String> noReviewer = new java.util.HashSet<>();
         if (!Edition.MCP) {
-            for (String r : new String[]{"claude", "codex"}) if (!SetupState.signedIn(this, r)) noReviewer.add(r);
-            body.addView(segmented(this, new String[][]{{"same", getString(R.string.perms_reviewer_same)}, {"claude", "Claude Code"}, {"codex", "Codex"}},
+            for (String r : new String[]{"claude", "codex", "agy"}) if (!SetupState.signedIn(this, r)) noReviewer.add(r);
+            body.addView(segmented(this, new String[][]{{"same", getString(R.string.perms_reviewer_same)}, {"claude", "Claude Code"}, {"codex", "Codex"}, {"agy", "Antigravity"}},
                     Prefs.reviewer(this), false, v -> {
                         Prefs.setReviewer(this, v);
                         renderApps();
@@ -107,7 +107,7 @@ public class AppPermissionsActivity extends Screen {
             body.addView(text(this, getString(R.string.perms_reviewer_about), 12, MUTED), gap(6));
             body.addView(text(this, getString(R.string.perms_reviewer_rules), 12, MUTED), gap(4));
             // the reviewer's model on each harness that's signed in: quick by default
-            for (final String h : new String[]{"claude", "codex"}) {
+            for (final String h : new String[]{"claude", "codex", "agy"}) {
                 if (!SetupState.signedIn(this, h)) continue;
                 String m = Prefs.reviewerModel(this, h);
                 LinearLayout r = row(this);
@@ -115,11 +115,11 @@ public class AppPermissionsActivity extends Screen {
                 r.setPaddingRelative(0, dp(this, 10), 0, dp(this, 10));
                 r.setBackgroundResource(ripple(this, false));
                 r.addView(title(this, getString(R.string.chat_model_title, Account.nameOf(h)), 15), weight1());
-                r.addView(single(monoText(this, m.isEmpty() ? ("claude".equals(h) ? "Haiku" : getString(R.string.models_default))
+                r.addView(single(monoText(this, m.isEmpty() ? ("claude".equals(h) ? "Haiku" : "agy".equals(h) ? Reviewer.agyDefaultLabel(this) : getString(R.string.models_default))
                         : Models.label(h, m), 13, MUTED)));
                 r.addView(icon(this, R.drawable.ms_chevron_right, MUTED, 20));
                 r.setOnClickListener(v -> modelSheet(this, h, m, getString("claude".equals(h) ? R.string.reviewer_default_claude
-                        : R.string.reviewer_default_codex), false, picked -> {
+                        : "agy".equals(h) ? R.string.reviewer_default_agy : R.string.reviewer_default_codex), false, picked -> {
                     Prefs.setReviewerModel(this, h, picked);
                     renderApps();
                 }));

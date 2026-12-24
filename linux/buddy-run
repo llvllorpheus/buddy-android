@@ -806,7 +806,7 @@ esac
 # in a plain folder and in a git one; Claude Code, OpenCode and Pi still do, Grok never did): it comes with Buddy's
 # instructions, so the user's own lines in it (#61) hold in every project. Mistral Vibe, Muse Code and Hermes too: they
 # read the rules of the folder they start in.
-if [ "$CWD" != "$W" ] && [ -s "$W/AGENTS.md" ]; then
+if [ "$DEV" != rule ] && [ "$CWD" != "$W" ] && [ -s "$W/AGENTS.md" ]; then
   case "$BACKEND" in
     codex|agy|copilot|vibe|muse|hermes) SYSTEM="$SYSTEM
 
@@ -1478,9 +1478,22 @@ run_agy() {
   # only lets the model read inside its own folder, and a link out of it doesn't count: each chat keeps its own brain/
   [ -L "$h/.gemini/antigravity-cli/brain" ] && rm -f "$h/.gemini/antigravity-cli/brain"
   mkdir -p "$h/.gemini/antigravity-cli/brain"
-  for f in "$HOME/.gemini/config"/*; do
-    [ -e "$f" ] && [ "${f##*/}" != mcp_config.json ] && ln -sfn "$f" "$h/.gemini/config/${f##*/}"
-  done
+  # clean any previous rule guard so normal chats never inherit rule hooks (or vice versa)
+  rm -f "$h/.gemini/config/hooks.json" "$h/.gemini/config/rule-guard.sh"
+  local brain="$h/.gemini/antigravity-cli/brain" mcp_phone="$h/.gemini/antigravity-cli/mcp/phone" run_cwd=$CWD
+  if [ "$DEV" = rule ]; then
+    # do not leak user global skills, rules, plugins, or hooks into notification rule runs
+    for f in "$h/.gemini/config"/* "$h/.gemini/config"/.[!.]*; do
+      [ -e "$f" ] || [ -L "$f" ] || continue
+      [ "${f##*/}" = mcp_config.json ] || rm -rf "$f"
+    done
+    run_cwd="$S/rule-empty"
+    rm -rf "$run_cwd" && mkdir -p "$run_cwd"
+  else
+    for f in "$HOME/.gemini/config"/*; do
+      [ -e "$f" ] && [ "${f##*/}" != mcp_config.json ] && ln -sfn "$f" "$h/.gemini/config/${f##*/}"
+    done
+  fi
   ( umask 077
     jq -n --arg url "$URL/mcp?chat=$SID" --arg base "$URL/mcpx/" --arg auth "Bearer $TOKEN" --argjson x "$EXTRA" \
       '{mcpServers:({phone:{url:$url, headers:{Authorization:$auth}, timeoutSeconds:600}}
@@ -1491,11 +1504,68 @@ run_agy() {
   list=$(phone_list)
   tools=$(jq -c '[.[].name]' <<<"$list" 2>/dev/null)
   sigs=$(phone_sigs <<<"$list")
-  jq -n --argjson t "${tools:-[]}" --arg files "$S/files" --arg brain "$h/.gemini/antigravity-cli/brain" \
-    --argjson x "$EXTRA" \
-    '{permissions:{allow:([$t[] | "mcp(phone/\(.))"] + [$x[] | .name as $n | (.tools // [])[] | "mcp(\($n)/\(.))"]
-      + ["read_file(\($files))", "read_file(\($brain))"])}}' \
-    > "$h/.gemini/antigravity-cli/settings.json"
+  if [ "$DEV" = rule ]; then
+    jq -n --argjson t "${tools:-[]}" --arg brain "$brain" --arg mcp_phone "$mcp_phone" \
+      '{agentMode:"", toolPermission:"request-review", allowNonWorkspaceAccess:false, disableSlashCommands:true,
+        permissions:{
+          deny:["command(*)", "write_file(*)", "read_url(*)", "execute_url(*)", "download_url(*)"],
+          allow:([$t[] | "mcp(phone/\(.))"] + ["read_file(\($brain))", "read_file(\($mcp_phone))"])
+        }}' \
+      > "$h/.gemini/antigravity-cli/settings.json"
+    ( umask 077
+      jq -n '{
+        "buddy-rule-guard": {
+          "PreToolUse": [
+            {
+              "matcher": "*",
+              "hooks": [
+                {"type": "command", "command": "./rule-guard.sh", "timeout": 10}
+              ]
+            }
+          ]
+        }
+      }' > "$h/.gemini/config/hooks.json"
+      {
+        printf '%s\n' '#!/bin/sh'
+        printf 'BRAIN=%q\n' "$brain"
+        printf 'MCP_PHONE=%q\n' "$mcp_phone"
+        cat <<'GUARD_EOF'
+deny() {
+  printf '%s\n' '{"decision":"deny","reason":"Denied permission: notification rules can only use phone tools."}'
+  exit 0
+}
+input=$(cat)
+[ -n "$input" ] || deny
+parsed=$(printf '%s' "$input" | jq -r '[((.toolCall.name // "") | ascii_downcase), (.toolCall.args.ServerName // .toolCall.args.server_name // ""), (.toolCall.args.Path // .toolCall.args.AbsolutePath // .toolCall.args.path // "")] | @tsv' 2>/dev/null) || deny
+IFS=$(printf '\t') read -r tname srv path <<EOF
+$parsed
+EOF
+if [ "$tname" = "call_mcp_tool" ] || [ "$tname" = "mcp_call" ]; then
+  [ "$srv" = "phone" ] && { printf '%s\n' '{"decision":"allow"}'; exit 0; }
+  deny
+fi
+if [ "$tname" = "read_file" ] || [ "$tname" = "view_file" ]; then
+  case "$path" in /*) ;; *) deny ;; esac
+  case "/$path/" in */../*) deny ;; esac
+  norm=$(realpath -m "$path" 2>/dev/null || printf '%s' "$path")
+  bnorm=$(realpath -m "$BRAIN" 2>/dev/null || printf '%s' "$BRAIN")
+  mnorm=$(realpath -m "$MCP_PHONE" 2>/dev/null || printf '%s' "$MCP_PHONE")
+  case "$norm" in
+    "$bnorm"/*|"$mnorm"/*) printf '%s\n' '{"decision":"allow"}'; exit 0 ;;
+  esac
+  deny
+fi
+deny
+GUARD_EOF
+      } > "$h/.gemini/config/rule-guard.sh"
+      chmod 700 "$h/.gemini/config/rule-guard.sh" )
+  else
+    jq -n --argjson t "${tools:-[]}" --arg files "$S/files" --arg brain "$brain" \
+      --argjson x "$EXTRA" \
+      '{permissions:{allow:([$t[] | "mcp(phone/\(.))"] + [$x[] | .name as $n | (.tools // [])[] | "mcp(\($n)/\(.))"]
+        + ["read_file(\($files))", "read_file(\($brain))"])}}' \
+      > "$h/.gemini/antigravity-cli/settings.json"
+  fi
   local prompt=$MSG args names note
   # agy has no system-prompt flag, so Buddy's instructions lead a new conversation's first message (as for Codex).
   # It also lists MCP tools only by file: say how to call the phone's, or it goes looking (e.g. with ls, which a
@@ -1504,18 +1574,23 @@ run_agy() {
 (ServerName \"phone\", the ToolName and its Arguments${sigs:+ as listed here; ? marks an optional one})${sigs:+: $sigs}. You don't need \
 to read their descriptions first; only if an argument is unclear, read_file \
 $h/.gemini/antigravity-cli/mcp/phone/<tool>.json.$(mcp_extra_note)"
-  [ "$DEV" = 1 ] || note="$note Shell commands are not available in this chat; don't try them."
+  if [ "$DEV" = rule ]; then
+    note="$note Shell commands, file access, and web tools are not available in this chat; only use phone tools."
+  elif [ "$DEV" != 1 ]; then
+    note="$note Shell commands are not available in this chat; don't try them."
+  fi
   [ -s "$S/agy-conversation" ] || prompt="$SYSTEM"$'\n\n'"$note"$'\n\n---\n\n'"$MARK"$'\n'"$MSG"
   args=(-p "$prompt" --output-format stream-json)
   [ -s "$S/agy-conversation" ] && args+=(--conversation "$(cat "$S/agy-conversation")")
   [ -n "${MODEL:-}" ] && args+=(--model "$MODEL")
   [ -n "${EFFORT:-}" ] && args+=(--effort "$EFFORT")
+  [ "$DEV" = rule ] && args+=(--disable-slash-commands)
   [ "$DEV" = 1 ] && args+=(--dangerously-skip-permissions)
   rm -f "$S/agy-error" "$S/agy-capacity"
   # its log for this run only: Google's "no capacity" answers are only there (see agy_capacity_watch)
   : > "$S/agy-run.log"
   args+=(--log-file "$S/agy-run.log")
-  cd "$CWD" || return 1
+  cd "$run_cwd" || return 1
   HOME=$h agy "${args[@]}" </dev/null 2>"$S/last-error.log" &
   local apid=$! wpid
   agy_capacity_watch "$S/agy-run.log" "$apid" >/dev/null 2>&1 &
@@ -2468,8 +2543,6 @@ fi
     name=OpenCode
   elif [ "$BACKEND" = agy ]; then
     if ! have agy; then event buddy_error "Antigravity isn't installed yet. Install it in Buddy's Settings."; exit 0; fi
-    # a rule's run must get no shell, files or web; agy's allow list can't promise that yet (see Account.runsRules)
-    if [ "$DEV" = rule ]; then event buddy_error "Antigravity can't run notification rules yet. Pick another agent for this rule."; exit 0; fi
     # (a new Linux around the old home folder has agy without its glibc)
     if ! why=$(agy_ready); then event buddy_error "$why"; exit 0; fi
     # the last run's raw events stay in the session folder, for checking how agy reports its steps

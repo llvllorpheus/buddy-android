@@ -228,7 +228,7 @@ public class RulesActivity extends Screen {
         String h = Reviewer.harness(c, agent);
         if (h == null) return c.getString(R.string.tools_card_no_reviewer);
         String m = Prefs.reviewerModel(c, h);
-        String name = "claude".equals(h) && m.isEmpty() ? "Haiku" : Models.label(h, m);
+        String name = "claude".equals(h) && m.isEmpty() ? "Haiku" : "agy".equals(h) && m.isEmpty() ? Reviewer.agyDefaultLabel(c) : Models.label(h, m);
         return c.getString(R.string.rules_checker, Account.nameOf(h) + " · " + name);
     }
 

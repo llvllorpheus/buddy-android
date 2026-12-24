@@ -36,6 +36,8 @@ final class ScreenCall {
     boolean incognito;
     /** The chat keeps the screen on while it works. */
     boolean awake;
+    /** Emit compact lean read_screen trees to save tokens. */
+    boolean leanScreen = true;
     /** The screen's tools that are switched off for this caller: a step of do_steps or a routine is refused too. */
     List<String> off;
     /** The user's language, for what the call shows them. */
@@ -73,6 +75,7 @@ final class ScreenCall {
         call.allowedApps = new ArrayList<>(hub.allowedFor(call.chat));
         call.incognito = ses != null && ses.incognito;
         call.awake = ses != null && ses.awake;
+        call.leanScreen = Prefs.leanScreen(c);
         call.off = new ArrayList<>();
         Sessions.Session by = ToolSwitch.caller(c);
         for (String tool : Tools.SCREEN) if (!ToolSwitch.on(c, tool, by)) call.off.add(tool);
@@ -94,7 +97,7 @@ final class ScreenCall {
                 .put("chat", chat).put("chatTitle", chatTitle).put("run", run).put("key", key).put("rule", rule)
                 .put("scheduled", scheduled).put("helper", helper).put("lookOnly", lookOnly).put("lite", lite)
                 .put("cardOpen", cardOpen).put("approvals", approvals).put("allowedApps", new JSONArray(allowedApps))
-                .put("incognito", incognito).put("awake", awake).put("off", new JSONArray(off)).put("locale", locale)
+                .put("incognito", incognito).put("awake", awake).put("leanScreen", leanScreen).put("off", new JSONArray(off)).put("locale", locale)
                 .put("deadlineMs", deadlineMs);
     }
 
@@ -118,6 +121,7 @@ final class ScreenCall {
         call.allowedApps = strings(o.optJSONArray("allowedApps"), new ArrayList<>());
         call.incognito = o.optBoolean("incognito", true);
         call.awake = o.optBoolean("awake", false);
+        call.leanScreen = o.optBoolean("leanScreen", true);
         call.off = strings(o.optJSONArray("off"), new ArrayList<>(Tools.SCREEN));
         call.locale = o.optString("locale", null);
         call.deadlineMs = o.optLong("deadlineMs", 0);

@@ -2739,6 +2739,12 @@ public class ChatActivity extends Screen implements ChatHub.Listener, Browser.Li
                     hub.setIncognito(ses, on);
                     KEPT.resave(); // (a draft already on disk goes with the switch, not at its next change)
                 }), 62);
+        addToGroup(this, gChat, iconSwitchRow(this, R.drawable.ms_speed, chat, getString(R.string.token_lean_screen),
+                getString(R.string.token_lean_screen_info), Prefs.leanScreen(this),
+                on -> Prefs.setLeanScreen(this, on)), 62);
+        addToGroup(this, gChat, iconSwitchRow(this, R.drawable.ms_delete, chat, getString(R.string.token_prune_screens),
+                getString(R.string.token_prune_screens_info), Prefs.pruneScreens(this),
+                on -> Prefs.setPruneScreens(this, on)), 62);
         if (ses.parent.isEmpty() && Linux.installed(this) && (linuxFiles() || LinuxFiles.dir(this, ses.id).isDirectory())) {
             LinearLayout files = column(this); // (its rows keep their own look, set in from the group's sides)
             files.setPaddingRelative(dp(this, 10), 0, dp(this, 10), 0);

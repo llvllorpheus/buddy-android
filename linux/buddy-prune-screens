@@ -1,0 +1,194 @@
+#!/bin/sh
+# Cache-safe cold-boundary pruning for stale read_screen tool results in agent transcripts.
+# Usage: buddy-prune-screens <session-dir> <claude|codex> [--force]
+# Only prunes when transcript mtime is >= 300s old (prompt cache already cold) unless --force.
+set -u
+
+S=${1:-}
+BACKEND=${2:-}
+FORCE=0
+[ "${3:-}" = "--force" ] && FORCE=1
+
+[ -n "$S" ] && [ -d "$S" ] || exit 0
+case "$BACKEND" in claude|codex) ;; *) exit 0 ;; esac
+
+# Respect global toggle file written by Helper.java, overridable via BUDDY_PRUNE_SCREENS env var.
+ENABLED=${BUDDY_PRUNE_SCREENS:-}
+if [ -z "$ENABLED" ]; then
+  if [ -f "$HOME/.buddy/prune-screens" ]; then
+    ENABLED=$(tr -d ' \r\n' < "$HOME/.buddy/prune-screens" 2>/dev/null)
+  else
+    ENABLED=1
+  fi
+fi
+[ "$ENABLED" = "1" ] || exit 0
+
+command -v python3 >/dev/null 2>&1 || exit 0
+
+python3 - "$S" "$BACKEND" "$FORCE" <<'PY'
+import glob
+import json
+import os
+import sys
+import tempfile
+import time
+
+session_dir, backend, force_str = sys.argv[1], sys.argv[2], sys.argv[3]
+force = force_str == "1"
+KEEP_LAST = 2
+MIN_CHARS = 200
+COLD_SECONDS = 300.0
+home = os.path.expanduser("~")
+
+def is_read_screen_name(name):
+    if not isinstance(name, str):
+        return False
+    return name == "read_screen" or name.endswith("__read_screen")
+
+def summarize(text):
+    first = ""
+    for line in text.splitlines():
+        s = line.strip()
+        if s.startswith("## "):
+            first = s[3:80]
+            break
+        if s and not first:
+            first = s[:80]
+    if not first:
+        first = "screen"
+    return f"[pruned old read_screen: {first}, {len(text)} chars]"
+
+def find_transcript():
+    if backend == "claude":
+        sid_file = os.path.join(session_dir, "claude-session")
+        if not os.path.isfile(sid_file):
+            return None
+        sid = open(sid_file, "r", encoding="utf-8", errors="ignore").read().strip()
+        if not sid:
+            return None
+        matches = glob.glob(os.path.join(home, ".claude", "projects", "*", f"{sid}.jsonl"))
+        return matches[0] if matches else None
+    elif backend == "codex":
+        tid_file = os.path.join(session_dir, "codex-thread")
+        if not os.path.isfile(tid_file):
+            return None
+        tid = open(tid_file, "r", encoding="utf-8", errors="ignore").read().strip()
+        if not tid:
+            return None
+        matches = glob.glob(os.path.join(home, ".codex", "sessions", "**", f"rollout-*{tid}.jsonl"), recursive=True)
+        return matches[0] if matches else None
+    return None
+
+path = find_transcript()
+if not path or not os.path.isfile(path):
+    sys.exit(0)
+
+try:
+    age = time.time() - os.path.getmtime(path)
+except OSError:
+    sys.exit(0)
+
+if not force and age < COLD_SECONDS:
+    sys.exit(0)
+
+try:
+    with open(path, "r", encoding="utf-8") as f:
+        raw_lines = f.readlines()
+except OSError:
+    sys.exit(0)
+
+objs = []
+for line in raw_lines:
+    s = line.rstrip("\n")
+    if not s:
+        continue
+    try:
+        objs.append(json.loads(s))
+    except Exception:
+        # Never risk corrupting a partially written or unexpected transcript format.
+        sys.exit(0)
+
+def prune_claude(records):
+    rs_ids = set()
+    hits = []
+    for idx, obj in enumerate(records):
+        msg = obj.get("message")
+        if not isinstance(msg, dict):
+            continue
+        content = msg.get("content")
+        if not isinstance(content, list):
+            continue
+        for cidx, block in enumerate(content):
+            if not isinstance(block, dict):
+                continue
+            btype = block.get("type")
+            if btype == "tool_use" and is_read_screen_name(block.get("name")):
+                tid = block.get("id")
+                if tid:
+                    rs_ids.add(tid)
+            elif btype == "tool_result" and block.get("tool_use_id") in rs_ids:
+                hits.append((idx, cidx))
+    if len(hits) <= KEEP_LAST:
+        return False
+    changed = False
+    for idx, cidx in hits[:-KEEP_LAST]:
+        block = records[idx]["message"]["content"][cidx]
+        val = block.get("content")
+        if isinstance(val, str) and len(val) > MIN_CHARS and not val.startswith("[pruned old read_screen:"):
+            block["content"] = summarize(val)
+            changed = True
+        elif isinstance(val, list):
+            total_text = "\n".join(x.get("text", "") for x in val if isinstance(x, dict) and x.get("type") == "text")
+            if len(total_text) > MIN_CHARS and not total_text.startswith("[pruned old read_screen:"):
+                block["content"] = [{"type": "text", "text": summarize(total_text)}]
+                changed = True
+    return changed
+
+def prune_codex(records):
+    rs_ids = set()
+    hits = []
+    for idx, obj in enumerate(records):
+        payload = obj.get("payload")
+        if not isinstance(payload, dict):
+            continue
+        ptype = payload.get("type")
+        if ptype == "function_call" and is_read_screen_name(payload.get("name")):
+            cid = payload.get("call_id")
+            if cid:
+                rs_ids.add(cid)
+        elif ptype == "function_call_output" and payload.get("call_id") in rs_ids:
+            hits.append(idx)
+    if len(hits) <= KEEP_LAST:
+        return False
+    changed = False
+    for idx in hits[:-KEEP_LAST]:
+        payload = records[idx]["payload"]
+        val = payload.get("output")
+        if isinstance(val, str) and len(val) > MIN_CHARS and not val.startswith("[pruned old read_screen:"):
+            payload["output"] = summarize(val)
+            changed = True
+    return changed
+
+changed = prune_claude(objs) if backend == "claude" else prune_codex(objs)
+if not changed:
+    sys.exit(0)
+
+# Validate every serialized line before atomic replace.
+encoded = []
+for obj in objs:
+    line = json.dumps(obj, ensure_ascii=False, separators=(",", ":"))
+    encoded.append(line + "\n")
+
+dir_name = os.path.dirname(path)
+fd, tmp_path = tempfile.mkstemp(prefix=".buddy-prune-", dir=dir_name)
+try:
+    with os.fdopen(fd, "w", encoding="utf-8") as out:
+        out.writelines(encoded)
+    os.replace(tmp_path, path)
+except Exception:
+    try:
+        os.unlink(tmp_path)
+    except OSError:
+        pass
+    sys.exit(0)
+PY

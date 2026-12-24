@@ -3596,4 +3596,10 @@
     <string name="schedule_handoff_hint">Key facts to carry into each fresh run</string>
     <string name="schedule_reset_note">Fresh session started (scheduled reset)</string>
     <string name="schedules_fresh_tag">fresh session</string>
+
+    <!-- Lean screen trees and cache-safe stale screen pruning. -->
+    <string name="token_lean_screen">Lean screen trees</string>
+    <string name="token_lean_screen_info">Compact read_screen output with shorter labels (global).</string>
+    <string name="token_prune_screens">Prune stale screen dumps</string>
+    <string name="token_prune_screens_info">Replaces old read_screen outputs after 5 min idle (cache-safe).</string>
 </resources>

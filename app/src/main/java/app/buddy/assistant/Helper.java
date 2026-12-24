@@ -32,6 +32,7 @@ final class Helper {
             {"linux/buddy-hermes.py", "/root/bin/buddy-hermes.py", "644"},
             {"linux/buddy-update", "/root/bin/buddy-update", "700"}, // updates an npm agent beside the one in use (Account.update)
             {"linux/buddy-progress", "/root/bin/buddy-progress", "700"}, // what an update has downloaded, of how much
+            {"linux/buddy-prune-screens", "/root/bin/buddy-prune-screens", "700"}, // cache-safe stale read_screen pruning
             {"linux/profile.sh", "/etc/profile.d/buddy.sh", "644"},
             {"linux/arecord", "/usr/local/bin/arecord", "755"},
             {"linux/asound-cards", "/etc/buddy/asound-cards", "644"},
@@ -112,6 +113,7 @@ final class Helper {
                 if (screen != null) screen.prepare(1000); // (what it is told below says whether it can use the screen now)
                 writePermissions(app);
                 writePrompts(app);
+                writeTokenPrefs(app);
                 if (args.length > 2 && "ask".equals(args[0]) && "hermes".equals(args[2])) HermesServer.start(app);
                 p = Linux.builder(app, cmd).start();
                 p.getOutputStream().close();
@@ -384,6 +386,19 @@ final class Helper {
         if (t >= 0) return now.substring(0, t) + ours + now.substring(t + template.length());
         // Buddy's old copy changed by hand: kept as it is (the user's lines may be in it), Buddy's part goes on top
         return ours + "\n\n" + now;
+    }
+
+    private static void writeTokenPrefs(Context c) {
+        try {
+            File f = new File(Linux.root(c), "root/.buddy/prune-screens");
+            File parent = f.getParentFile();
+            if (parent != null) parent.mkdirs();
+            try (FileOutputStream o = new FileOutputStream(f)) {
+                o.write((Prefs.pruneScreens(c) ? "1\n" : "0\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            }
+        } catch (Exception e) {
+            android.util.Log.w("Buddy", "writeTokenPrefs", e);
+        }
     }
 
     private static byte[] readAll(InputStream in) throws IOException {

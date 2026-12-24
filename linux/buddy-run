@@ -2570,6 +2570,7 @@ tools (call_mcp_tool, ServerName \"phone\") and finish the user's request."
     name=Hermes
   elif [ "$BACKEND" = codex ]; then
     if ! have codex; then event buddy_error "Codex isn't installed yet. Install it in Buddy's Settings."; exit 0; fi
+    [ "${FRESH:-}" = fresh ] || [ ! -x "$HOME/bin/buddy-prune-screens" ] || "$HOME/bin/buddy-prune-screens" "$S" codex >/dev/null 2>&1 || true
     ended run_codex | stream_codex
     status=${PIPESTATUS[0]}
     if [ "$status" -ne 0 ] && [ -s "$S/codex-thread" ] && grep -q -i -E 'not found|no such|unknown (thread|session)' "$S/last-error.log" 2>/dev/null; then
@@ -2580,6 +2581,7 @@ tools (call_mcp_tool, ServerName \"phone\") and finish the user's request."
     name=Codex
   else
     if ! have claude; then event buddy_error "Claude Code isn't installed yet. Install it in Buddy's Settings."; exit 0; fi
+    [ "${FRESH:-}" = fresh ] || [ ! -x "$HOME/bin/buddy-prune-screens" ] || "$HOME/bin/buddy-prune-screens" "$S" claude >/dev/null 2>&1 || true
     ended run_claude | stream_claude
     status=${PIPESTATUS[0]}
     if [ "$status" -ne 0 ] && grep -q -i 'no conversation found' "$S/last-error.log" 2>/dev/null; then

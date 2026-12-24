@@ -134,7 +134,9 @@ final class ScreenTools implements ToolProvider {
                         + "a tap there would land on something else. A toast that just showed is listed at the end.",
                 Tools.props().put("screen", Tools.strProp("Only in background mode, where you work on a hidden screen of your own: "
                         + "\"own\" (the default) reads that screen; \"user\" reads the user's real screen instead, read only, "
-                        + "e.g. when they ask about what they're looking at. Taps and typing always go to your own screen.")))));
+                        + "e.g. when they ask about what they're looking at. Taps and typing always go to your own screen."))
+                        .put("compact", Tools.boolProp("Optional: true (default when Lean screen trees is on) returns a compact token-saving tree; "
+                                + "false returns the full verbose accessibility tree.")))));
         into.put(withMeta(Tools.tool("tap",
                 "Tap an element (by id from the last read_screen) or a screen coordinate in pixels. The result says NOTHING CHANGED "
                         + "when the screen reads the same afterwards, and an element under another window isn't tapped.",
@@ -383,7 +385,7 @@ final class ScreenTools implements ToolProvider {
         if (ACTIONS.contains(tool) && (!"routine".equals(tool) || "run".equals(a.optString("action")))) withMarks(m -> m.clear());
         try {
             switch (tool) {
-                case "read_screen": return Tools.text(readScreen(c));
+                case "read_screen": return Tools.text(readScreen(c, a));
                 case "tap": return Tools.text(tap(c, a, false));
                 case "long_press": return Tools.text(tap(c, a, true));
                 case "type_text": return Tools.text(typeText(c, a));
@@ -634,15 +636,24 @@ final class ScreenTools implements ToolProvider {
 
     // ---------------------------------------------------------- read_screen
 
-    private String readScreen(ScreenCall c) {
+    private final java.util.Map<String, String> lastScreenMode = new java.util.HashMap<>();
+
+    private String readScreen(ScreenCall c, JSONObject args) {
+        boolean lean = args != null && args.has("compact") ? args.optBoolean("compact", c.leanScreen) : c.leanScreen;
         DisplayMetrics dm = ctx.getResources().getDisplayMetrics();
         StringBuilder sb = new StringBuilder();
         sb.append("Screen ").append(dm.widthPixels).append('x').append(dm.heightPixels).append(" px\n");
-        if (Tools.background()) sb.append("This is " + (c.key != null ? "your" : "the chat's") + " background screen: the user doesn't see it and keeps using their "
+        String modeKey = c.screenKey() != null ? c.screenKey() : "_default";
+        String mode = Tools.background() ? "bg" : Boolean.TRUE.equals(Tools.USER_SCREEN.get()) ? "user" : "real";
+        boolean explainMode = !lean || !mode.equals(lastScreenMode.get(modeKey));
+        lastScreenMode.put(modeKey, mode);
+        if (Tools.background() && explainMode) sb.append("This is " + (c.key != null ? "your" : "the chat's") + " background screen: the user doesn't see it and keeps using their "
                 + "phone meanwhile. It starts empty; open_app and open_url put an app on it. To see what the user is "
                 + "looking at instead (read only), call read_screen with screen \"user\".\n");
-        else if (Boolean.TRUE.equals(Tools.USER_SCREEN.get())) sb.append("This is the user's real screen, read only: your taps and typing go "
+        else if (Tools.background()) sb.append("(background screen)\n");
+        else if (Boolean.TRUE.equals(Tools.USER_SCREEN.get()) && explainMode) sb.append("This is the user's real screen, read only: your taps and typing go "
                 + "to your own background screen, not here, and these element ids can't be used there.\n");
+        else if (Boolean.TRUE.equals(Tools.USER_SCREEN.get())) sb.append("(user screen, read only)\n");
         synchronized (lock) {
             for (AccessibilityNodeInfo n : lastNodes) n.recycle();
             lastNodes.clear();
@@ -678,7 +689,7 @@ final class ScreenTools implements ToolProvider {
                         && !ctx.getPackageName().contentEquals(root.getPackageName())
                         && (app == null || w.isActive())) app = root.getPackageName().toString();
                 covers = coversAbove(windows, w);
-                walk(root, sb, 0);
+                walk(root, sb, 0, lean, null);
                 covers = Collections.emptyList();
             }
             if (keyboard) sb.append("\n(The on-screen keyboard is open.)\n");
@@ -690,7 +701,7 @@ final class ScreenTools implements ToolProvider {
         return sb.toString();
     }
 
-    private void walk(AccessibilityNodeInfo n, StringBuilder sb, int depth) {
+    private void walk(AccessibilityNodeInfo n, StringBuilder sb, int depth, boolean lean, String parentLabel) {
         if (n == null || lastNodes.size() >= MAX_NODES) return;
         if (!n.isVisibleToUser()) {
             n.recycle();
@@ -699,51 +710,68 @@ final class ScreenTools implements ToolProvider {
         CharSequence text = n.getText();
         CharSequence desc = n.getContentDescription();
         CharSequence error = n.getError(), tooltip = n.getTooltipText(), pane = n.getPaneTitle();
-        boolean interesting = !empty(text) || !empty(desc) || n.isClickable() || n.isEditable()
-                || n.isScrollable() || n.isCheckable() || n.isLongClickable()
-                || !empty(error) || !empty(tooltip) || !empty(pane);
+        boolean interactive = n.isClickable() || n.isEditable() || n.isScrollable() || n.isCheckable() || n.isLongClickable();
+        boolean hasInfo = !empty(text) || !empty(desc) || !empty(error) || !empty(tooltip) || !empty(pane);
+        boolean interesting = interactive || hasInfo;
+        String myLabel = null;
         if (interesting) {
-            int id = lastNodes.size();
-            lastNodes.add(AccessibilityNodeInfo.obtain(n));
             Rect r = new Rect();
             n.getBoundsInScreen(r);
-            boolean readOnly = Boolean.TRUE.equals(Tools.USER_SCREEN.get());
-            sb.append(indent(depth));
-            if (!readOnly) sb.append('[').append(id).append("] ");
-            sb.append(shortClass(n.getClassName()));
-            if (!empty(text)) sb.append(" \"").append(clip(text)).append('"');
-            if (!empty(desc) && (empty(text) || !desc.toString().equals(text.toString())))
-                sb.append(" desc=\"").append(clip(desc)).append('"');
-            if (n.isEditable() && n.isShowingHintText()) sb.append(" (hint)");
-            else if (n.isEditable() && !empty(n.getHintText())) sb.append(" hint=\"").append(clip(n.getHintText())).append('"');
-            if (!empty(error)) sb.append(" error=\"").append(clip(error)).append('"');
-            if (!empty(n.getStateDescription())) sb.append(" state=\"").append(clip(n.getStateDescription())).append('"');
-            if (!empty(tooltip) && !tooltip.toString().equals(String.valueOf(desc))) sb.append(" tooltip=\"").append(clip(tooltip)).append('"');
-            if (!empty(pane)) sb.append(" pane=\"").append(clip(pane)).append('"');
-            if (!readOnly) sb.append(" @").append(r.centerX()).append(',').append(r.centerY());
-            StringBuilder f = new StringBuilder();
-            if (!readOnly && n.isClickable()) f.append(" click");
-            if (!readOnly && n.isLongClickable()) f.append(" longclick");
-            if (n.isEditable()) f.append(" edit");
-            if (n.isPassword()) f.append(" password");
-            if (n.isHeading()) f.append(" heading");
-            if (n.isScrollable()) f.append(" scroll");
-            if (n.isCheckable()) f.append(n.isChecked() ? " checked" : " unchecked");
-            if (n.isFocused()) f.append(" focused");
-            if (n.isSelected()) f.append(" selected");
-            if (!n.isEnabled()) f.append(" disabled");
-            if (f.length() > 0) sb.append(" {").append(f.toString().trim()).append('}');
-            for (Cover c : covers) {
-                if (c.area.contains(r.centerX(), r.centerY())) {
-                    sb.append(" (covered by ").append(c.name).append(')');
-                    break;
+            if (lean && (r.width() <= 0 || r.height() <= 0)) {
+                interesting = false;
+            } else if (lean && !interactive && empty(error) && empty(tooltip) && empty(pane) && parentLabel != null) {
+                String t = empty(text) ? "" : text.toString().trim();
+                String d = empty(desc) ? "" : desc.toString().trim();
+                if ((!t.isEmpty() && t.equals(parentLabel) && d.isEmpty())
+                        || (!d.isEmpty() && d.equals(parentLabel) && t.isEmpty())) {
+                    interesting = false;
                 }
             }
-            sb.append('\n');
+            if (interesting) {
+                int id = lastNodes.size();
+                lastNodes.add(AccessibilityNodeInfo.obtain(n));
+                boolean readOnly = Boolean.TRUE.equals(Tools.USER_SCREEN.get());
+                sb.append(lean ? leanIndent(depth) : indent(depth));
+                if (!readOnly) sb.append('[').append(id).append("] ");
+                sb.append(lean ? leanClass(n.getClassName()) : shortClass(n.getClassName()));
+                if (!empty(text)) sb.append(" \"").append(clip(text)).append('"');
+                if (!empty(desc) && (empty(text) || !desc.toString().equals(text.toString())))
+                    sb.append(" desc=\"").append(clip(desc)).append('"');
+                if (n.isEditable() && n.isShowingHintText()) sb.append(" (hint)");
+                else if (n.isEditable() && !empty(n.getHintText())) sb.append(" hint=\"").append(clip(n.getHintText())).append('"');
+                if (!empty(error)) sb.append(" error=\"").append(clip(error)).append('"');
+                if (!empty(n.getStateDescription())) sb.append(" state=\"").append(clip(n.getStateDescription())).append('"');
+                if (!empty(tooltip) && !tooltip.toString().equals(String.valueOf(desc))) sb.append(" tooltip=\"").append(clip(tooltip)).append('"');
+                if (!empty(pane)) sb.append(" pane=\"").append(clip(pane)).append('"');
+                if (!readOnly) sb.append(" @").append(r.centerX()).append(',').append(r.centerY());
+                StringBuilder f = new StringBuilder();
+                if (!readOnly && n.isClickable()) f.append(" click");
+                if (!readOnly && n.isLongClickable()) f.append(" longclick");
+                if (n.isEditable()) f.append(" edit");
+                if (n.isPassword()) f.append(" password");
+                if (n.isHeading()) f.append(" heading");
+                if (n.isScrollable()) f.append(" scroll");
+                if (n.isCheckable()) f.append(n.isChecked() ? " checked" : " unchecked");
+                if (n.isFocused()) f.append(" focused");
+                if (n.isSelected()) f.append(" selected");
+                if (!n.isEnabled()) f.append(" disabled");
+                if (f.length() > 0) sb.append(" {").append(f.toString().trim()).append('}');
+                for (Cover c : covers) {
+                    if (c.area.contains(r.centerX(), r.centerY())) {
+                        sb.append(" (covered by ").append(c.name).append(')');
+                        break;
+                    }
+                }
+                sb.append('\n');
+                if (interactive) {
+                    myLabel = !empty(desc) ? desc.toString().trim() : (!empty(text) ? text.toString().trim() : null);
+                }
+            }
         }
+        String nextParent = myLabel != null ? myLabel : parentLabel;
         int count = n.getChildCount();
         for (int i = 0; i < count; i++) {
-            walk(n.getChild(i), sb, interesting ? depth + 1 : depth);
+            walk(n.getChild(i), sb, interesting ? depth + 1 : depth, lean, nextParent);
         }
     }
 
@@ -828,6 +856,38 @@ final class ScreenTools implements ToolProvider {
         StringBuilder s = new StringBuilder();
         for (int i = 0; i < Math.min(d, 8); i++) s.append("  ");
         return s.toString();
+    }
+
+    private static String leanIndent(int d) {
+        int n = Math.min(d, 4);
+        if (n <= 0) return "";
+        StringBuilder s = new StringBuilder(n);
+        for (int i = 0; i < n; i++) s.append(' ');
+        return s.toString();
+    }
+
+    private static String leanClass(CharSequence c) {
+        String s = shortClass(c);
+        switch (s) {
+            case "TextView": return "Txt";
+            case "ImageView": return "Img";
+            case "ImageButton":
+            case "Button": return "Btn";
+            case "EditText": return "Input";
+            case "LinearLayout":
+            case "FrameLayout":
+            case "RelativeLayout":
+            case "ConstraintLayout":
+            case "ViewGroup":
+            case "View": return "Box";
+            case "RecyclerView":
+            case "ScrollView":
+            case "ListView": return "List";
+            case "CheckBox":
+            case "Switch":
+            case "SwitchCompat": return "Toggle";
+            default: return s;
+        }
     }
 
     private static boolean empty(CharSequence c) {

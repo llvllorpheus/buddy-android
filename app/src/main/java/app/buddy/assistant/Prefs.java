@@ -1369,4 +1369,22 @@ final class Prefs {
     static void setWaiting(Context c, String json) {
         sp(c).edit().putString("waiting", json).apply();
     }
+
+    /** Lean read_screen trees (skips non-interactive decorative wrappers and shortens class names). */
+    static boolean leanScreen(Context c) {
+        return sp(c).getBoolean("lean_screen", true);
+    }
+
+    static void setLeanScreen(Context c, boolean on) {
+        sp(c).edit().putBoolean("lean_screen", on).apply();
+    }
+
+    /** Cache-safe pruning of stale read_screen outputs in cold transcripts (idle >= 5 min). */
+    static boolean pruneScreens(Context c) {
+        return sp(c).getBoolean("prune_screens", true);
+    }
+
+    static void setPruneScreens(Context c, boolean on) {
+        sp(c).edit().putBoolean("prune_screens", on).apply();
+    }
 }

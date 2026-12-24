@@ -72,22 +72,37 @@ final class RadialMenu {
         close(false);
         actions = list;
         onClosed = closed;
-        size = dp(344); // the lowest action's two-line label must stay inside the window
+        int n = list.size();
+        boolean twoArcs = n > 5;
+        size = dp(twoArcs ? 424 : 344); // keep lowest two-line label inside the window
         originX = cx - size / 2;
         originY = cy - size / 2;
         win = new FrameLayout(c);
         win.setClipChildren(false);
         glow = new Glow(c);
         win.addView(glow, new FrameLayout.LayoutParams(size, size));
-        // an arc facing the middle of the screen
-        int n = list.size();
-        float radius = dp(n > 4 ? 112 : 100);
-        float span = Math.min(170f, 44f * (n - 1));
+        // one arc for <= 5 actions, two concentric arcs for 6+ so orbs and labels never overlap
         float mid = onRight ? 180f : 0f;
+        int inner = twoArcs ? n / 2 : n;
+        int outer = n - inner;
         items.clear();
         targets.clear();
         for (int i = 0; i < n; i++) {
-            float a = n == 1 ? mid : mid - span / 2 + span * i / (n - 1);
+            float radius, a;
+            if (!twoArcs) {
+                radius = dp(n == 5 ? 116 : 100);
+                float span = Math.min(176f, 44f * (n - 1));
+                a = n == 1 ? mid : mid - span / 2 + span * i / (n - 1);
+            } else if (i < inner) {
+                radius = dp(92);
+                float span = Math.min(140f, 52f * (inner - 1));
+                a = inner == 1 ? mid : mid - span / 2 + span * i / (inner - 1);
+            } else {
+                int j = i - inner;
+                radius = dp(156);
+                float span = Math.min(172f, 42f * (outer - 1));
+                a = outer == 1 ? mid : mid - span / 2 + span * j / (outer - 1);
+            }
             double rad = Math.toRadians(a);
             float tx = size / 2f + (float) (Math.cos(rad) * radius), ty = size / 2f + (float) (Math.sin(rad) * radius);
             targets.add(new float[]{tx, ty});

@@ -1813,7 +1813,9 @@ final class Bubble extends Cards implements ChatHub.Listener {
         // the spoken conversation (CodexLive) next to Talk's one request; ended from here too
         if (CodexLive.on()) acts.add(new RadialMenu.Action(R.drawable.ms_graphic_eq, svc.getString(R.string.menu_end_live), true, () -> CodexLive.end(null)));
         else if (hub.runningCount() == 0 && liveReady()) acts.add(new RadialMenu.Action(R.drawable.ms_graphic_eq, svc.getString(R.string.live_option), false, this::goLive));
-        acts.add(new RadialMenu.Action(R.drawable.ms_forum, svc.getString(R.string.menu_open_chat), false, this::expand));
+        acts.add(new RadialMenu.Action(R.drawable.ms_chat_bubble, svc.getString(R.string.menu_open_chat), false, this::expand));
+        acts.add(new RadialMenu.Action(R.drawable.ms_add, svc.getString(R.string.main_new_chat), false, this::openNewChatFromMenu));
+        acts.add(new RadialMenu.Action(R.drawable.ms_forum, svc.getString(R.string.menu_open_chat_list), false, this::openChatListFromMenu));
         acts.add(new RadialMenu.Action(R.drawable.ms_close, svc.getString(R.string.menu_hide), false, this::dismissToNotification));
         int[] loc = new int[2];
         face.getLocationOnScreen(loc);
@@ -1821,6 +1823,25 @@ final class Bubble extends Cards implements ChatHub.Listener {
         ((View) face.getParent()).animate().scaleX(1.12f).scaleY(1.12f).setDuration(160).start();
         radial.open(cx, cy, cx > screen().width() / 2, acts,
                 () -> ((View) face.getParent()).animate().scaleX(1f).scaleY(1f).setDuration(160).start());
+    }
+
+    private void openNewChatFromMenu() {
+        expand();
+        if (!expanded) return; // locked screen
+        showNewChat(false);
+    }
+
+    private void openChatListFromMenu() {
+        expand();
+        if (!expanded) return; // locked screen
+        showingList = true;
+        picking = false;
+        pickingModel = false;
+        hideKeyboard();
+        renderSessionList();
+        showListMode();
+        updateViewing();
+        updateHeader();
     }
 
     /** The bubble's 🎙 while a task runs: say something, it goes to the working agent (ChatHub.addNote). */

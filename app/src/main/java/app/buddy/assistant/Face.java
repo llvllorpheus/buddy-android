@@ -31,6 +31,8 @@ final class Face {
     private static final int SIDE = 256;
     private static Bitmap picture; // decoded once, dropped when a new picture is saved
     private static Drawable bubble;
+    private static Bitmap defaultPicture;
+    private static Drawable defaultBubble;
     private static boolean loaded;
     /** The animated picture as the bubble plays it (decoded once), and whether it couldn't be read. */
     private static AnimatedImageDrawable anim;
@@ -136,17 +138,26 @@ final class Face {
         return file(c).length() > 0;
     }
 
+    /** Default built-in icon for Buddy Fork's bubble and avatars when the user hasn't picked a custom picture. */
+    private static synchronized Bitmap defaultPic(Context c) {
+        if (defaultPicture == null) {
+            defaultPicture = BitmapFactory.decodeResource(c.getResources(), R.drawable.ic_bubble_fork);
+        }
+        return defaultPicture;
+    }
+
     /**
      * The size, in dp, for Buddy's face in an avatar or tile: {@code buddy} for the drawing (it has margins of its
      * own), {@code picture} for a picture, which is trimmed to its edges and often detailed.
      */
     static int size(Context c, int buddy, int picture) {
-        return picture(c) != null ? picture : buddy;
+        return picture(c) != null || defaultPic(c) != null ? picture : buddy;
     }
 
-    /** Shows Buddy's face in an avatar or tile: the picked picture, else the drawing {@code res}. */
+    /** Shows Buddy's face in an avatar or tile: the picked picture, else Buddy Fork's default icon, else {@code res}. */
     static void set(ImageView v, int res) {
         Bitmap b = picture(v.getContext());
+        if (b == null) b = defaultPic(v.getContext());
         if (b != null) v.setImageBitmap(b);
         else v.setImageResource(res);
     }
@@ -157,7 +168,12 @@ final class Face {
      */
     static synchronized Drawable bubble(Context c) {
         Bitmap b = picture(c);
-        if (b == null) return null;
+        if (b == null) {
+            Bitmap def = defaultPic(c);
+            if (def == null) return null;
+            if (defaultBubble == null) defaultBubble = new Shadowed(def);
+            return defaultBubble;
+        }
         String play = Prefs.faceAnim(c);
         if (!"off".equals(play) && animated(c) && !animBroken) {
             if (anim == null) {

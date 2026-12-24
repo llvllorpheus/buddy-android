@@ -438,8 +438,24 @@ final class Triggers implements ChatHub.Listener {
         j.chat = ses.id;
         Guard.forget(ses.id); // an approval from this chat's earlier run doesn't cover this one
         active.put(ses.id, j);
-        String err = hub.sendFromRule(ses, shown(j), prompt(j));
+        String shownText = shown(j);
+        String promptText = prompt(j);
+        ses.clearRouting();
+        if (ses == bound && !r.model.isEmpty()) {
+            ses.routeBackend = r.backend;
+            ses.routeModel = r.model;
+        }
+        if (!r.escalateModel.isEmpty() || !r.escalateBackend.isEmpty()) {
+            ses.escalateBackend = r.escalateBackend;
+            ses.escalateModel = r.escalateModel;
+            ses.escalatePrompt = promptText;
+            ses.escalateShown = shownText;
+            ses.escalated = false;
+            ses.escalateIsRule = true;
+        }
+        String err = hub.sendFromRule(ses, shownText, promptText);
         if (err != null) {
+            ses.clearRouting();
             active.remove(ses.id);
             log(j, "error", err);
             return;

@@ -952,9 +952,12 @@ final class ChatHub {
             forAgent += "\n\n[The user's last message to you, which the team works on:]\n\n" + ses.liteAsk;
         }
         final String ask = forAgent; // (what a lite run is for: Continue tells it again)
+        final String effBackend = !ses.routeBackend.isEmpty() ? ses.routeBackend : ses.backend;
+        final String effModel = !ses.routeModel.isEmpty() ? ses.routeModel : model(ses);
+        final boolean routeDiffBackend = !effBackend.equals(ses.backend);
         final boolean freshReset = ses.scheduledReset;
         ses.scheduledReset = false;
-        final boolean fresh = ses.handover != null || ses.reseed || freshReset;
+        final boolean fresh = ses.handover != null || ses.reseed || freshReset || routeDiffBackend;
         if (ses.handover != null || ses.reseed) forAgent = (ses.handover != null ? handover(ses) : reseedText(ses)) + forAgent;
         // lite: the chat so far in words, before this message. Continue, and the leader carrying on by itself, go on with
         // the task liteAsk tells again: they get the words its run got, without that task (it isn't one of the earlier,
@@ -979,8 +982,8 @@ final class ChatHub {
         try {
             // a rule's run works for someone else's message: no shell, files or web, even with Linux tools on
             Helper.runFor(app, ses.id, code -> main.postDelayed(() -> helperGone(ses, run[0], code), HELPER_GONE_MS),
-                    "ask", ses.id, ses.backend, rule ? "rule" : devArg(ses), forAgent,
-                    model(ses), hasFiles ? android.text.TextUtils.join(",", files) : "", ses.effort, fresh ? "fresh" : "",
+                    "ask", ses.id, effBackend, rule ? "rule" : devArg(ses), forAgent,
+                    effModel, hasFiles ? android.text.TextUtils.join(",", files) : "", ses.effort, fresh ? "fresh" : "",
                     lite ? "lite" : "", ses.folder, ses.incognito ? "incognito" : "");
         } catch (Exception e) {
             heardNow.clear();
@@ -3383,6 +3386,38 @@ final class ChatHub {
         if (told || (ses.awake || ses.scheduledRun || away || !unread && left(ses)) && !quiet && ses.parent.isEmpty() && !teamGoesOn && !handed) RunNotices.notifyEnded(app, ses);
         // (a team's leader that has its members' answers to come tells more later)
         if (told && !(ses.parent.isEmpty() && Team.moreToCome(this, ses))) ses.answerNotice = false;
+        if (!handed && "failed".equals(ses.outcome) && !ses.escalated
+                && (!ses.escalateModel.isEmpty() || !ses.escalateBackend.isEmpty())
+                && !ses.escalatePrompt.isEmpty()) {
+            final String nextBackend = !ses.escalateBackend.isEmpty() ? ses.escalateBackend
+                    : (!ses.routeBackend.isEmpty() ? ses.routeBackend : ses.backend);
+            final String nextModel = ses.escalateModel;
+            final String escPrompt = "[Previous attempt on fast model failed; escalating to stronger model.]\n\n" + ses.escalatePrompt;
+            final String escShown = ses.escalateShown;
+            final boolean wasRule = ses.escalateIsRule;
+            final boolean wasScheduled = ses.scheduledRun;
+            final boolean wasQuiet = ses.quietRun;
+            ses.escalated = true;
+            ses.routeBackend = nextBackend;
+            ses.routeModel = nextModel;
+            ses.escalateBackend = "";
+            ses.escalateModel = "";
+            ses.escalatePrompt = "";
+            String label = Account.nameOf(nextBackend) + (nextModel.isEmpty() ? "" : " · " + Models.label(nextBackend, nextModel));
+            add(ses, Kind.NOTE, app.getString(R.string.route_escalating_note, label));
+            main.postDelayed(() -> {
+                if (ses.running || !sessions.all.contains(ses)) {
+                    ses.clearRouting();
+                    return;
+                }
+                ses.quietRun = wasQuiet;
+                String err = wasRule ? sendFromRule(ses, escShown, escPrompt)
+                        : (wasScheduled ? sendScheduled(ses, escShown, escPrompt) : send(ses, escShown, null, escPrompt));
+                if (err != null) ses.clearRouting();
+            }, 300);
+            return;
+        }
+        ses.clearRouting();
         ses.scheduledRun = false;
         ses.quietRun = false;
         ses.quietSaid = false;

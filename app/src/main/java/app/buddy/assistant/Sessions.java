@@ -185,6 +185,22 @@ final class Sessions {
         boolean quietRun, quietSaid;
         /** Next scheduled run rotates the underlying agent session without re-injecting full chat history. Runtime. */
         boolean scheduledReset;
+        /** Per-run model routing & one-shot failure escalation (never overwrites user's chat backend/model). Runtime. */
+        String routeBackend = "", routeModel = "";
+        String escalateBackend = "", escalateModel = "";
+        String escalatePrompt = "", escalateShown = "";
+        boolean escalated, escalateIsRule;
+
+        void clearRouting() {
+            routeBackend = "";
+            routeModel = "";
+            escalateBackend = "";
+            escalateModel = "";
+            escalatePrompt = "";
+            escalateShown = "";
+            escalated = false;
+            escalateIsRule = false;
+        }
         /** Linux tools: the agent may run commands and edit files in ~/.buddy/work (buddy-run's dev). Never on Play. */
         boolean dev;
         /** Long-task mode: the screen stays on while this chat works, and its end is a notification (see KeepAwake). */

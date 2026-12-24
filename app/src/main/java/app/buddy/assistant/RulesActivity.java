@@ -350,6 +350,20 @@ public class RulesActivity extends Screen {
                 paintAgent[0].run();
             }));
             box.addView(model, gap(8));
+            LinearLayout esc = row(this);
+            esc.setGravity(Gravity.CENTER_VERTICAL);
+            esc.setPaddingRelative(dp(this, 12), dp(this, 10), dp(this, 12), dp(this, 10));
+            esc.setBackground(outlined(this, CARD, 12, OUTLINE, 1));
+            esc.addView(text(this, getString(R.string.route_escalate_label), 15, MUTED), weight1());
+            String escB = draft.escalateBackend.isEmpty() ? draft.backend : draft.escalateBackend;
+            esc.addView(single(monoText(this, draft.escalateModel.isEmpty() ? getString(R.string.maint_off) : Models.label(escB, draft.escalateModel), 13, TEXT)));
+            esc.addView(icon(this, R.drawable.ms_expand_more, MUTED, 20));
+            esc.setOnClickListener(v -> modelSheet(this, escB, draft.escalateModel, getString(R.string.maint_off), m -> {
+                draft.escalateBackend = m.isEmpty() ? "" : escB;
+                draft.escalateModel = m;
+                paintAgent[0].run();
+            }));
+            box.addView(esc, gap(8));
             agentSlot.addView(box);
         };
         paintAgent[0].run();

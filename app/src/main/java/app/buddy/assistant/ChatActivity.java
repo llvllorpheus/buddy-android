@@ -3344,6 +3344,43 @@ public class ChatActivity extends Screen implements ChatHub.Listener, Browser.Li
         c.addView(resetCtx, full());
         c.addView(handoffBox, full());
 
+        TextView rl = sectionLabel(this, getString(R.string.route_schedule_label));
+        rl.setPaddingRelative(dp(this, 4), dp(this, 10), 0, dp(this, 4));
+        c.addView(rl);
+        LinearLayout routeRow = row(this);
+        routeRow.setGravity(Gravity.CENTER_VERTICAL);
+        routeRow.setPaddingRelative(dp(this, 12), dp(this, 10), dp(this, 12), dp(this, 10));
+        routeRow.setBackground(outlined(this, BG, 12, OUTLINE, 1));
+        routeRow.addView(text(this, getString(R.string.route_schedule_model), 14, MUTED), weight1());
+        final String schedBaseBackend = p.backend.isEmpty() ? ses.backend : p.backend;
+        TextView routeVal = single(monoText(this, p.model.isEmpty() ? getString(R.string.route_chat_default) : Models.label(schedBaseBackend, p.model), 12, TEXT));
+        routeRow.addView(routeVal);
+        routeRow.addView(icon(this, R.drawable.ms_expand_more, MUTED, 20));
+        routeRow.setOnClickListener(v -> modelSheet(this, p.backend.isEmpty() ? ses.backend : p.backend, p.model, getString(R.string.route_chat_default), m -> {
+            p.backend = m.isEmpty() ? "" : (p.backend.isEmpty() ? ses.backend : p.backend);
+            p.model = m;
+            routeVal.setText(m.isEmpty() ? getString(R.string.route_chat_default) : Models.label(p.backend, m));
+        }));
+        c.addView(routeRow, full());
+
+        LinearLayout escRow = row(this);
+        escRow.setGravity(Gravity.CENTER_VERTICAL);
+        escRow.setPaddingRelative(dp(this, 12), dp(this, 10), dp(this, 12), dp(this, 10));
+        escRow.setBackground(outlined(this, BG, 12, OUTLINE, 1));
+        escRow.addView(text(this, getString(R.string.route_escalate_label), 14, MUTED), weight1());
+        final String escBaseBackend = p.escalateBackend.isEmpty() ? schedBaseBackend : p.escalateBackend;
+        TextView escVal = single(monoText(this, p.escalateModel.isEmpty() ? getString(R.string.maint_off) : Models.label(escBaseBackend, p.escalateModel), 12, TEXT));
+        escRow.addView(escVal);
+        escRow.addView(icon(this, R.drawable.ms_expand_more, MUTED, 20));
+        escRow.setOnClickListener(v -> modelSheet(this, p.escalateBackend.isEmpty() ? schedBaseBackend : p.escalateBackend, p.escalateModel, getString(R.string.maint_off), m -> {
+            p.escalateBackend = m.isEmpty() ? "" : (p.escalateBackend.isEmpty() ? schedBaseBackend : p.escalateBackend);
+            p.escalateModel = m;
+            escVal.setText(m.isEmpty() ? getString(R.string.maint_off) : Models.label(p.escalateBackend, m));
+        }));
+        LinearLayout.LayoutParams erp = full();
+        erp.topMargin = dp(this, 8);
+        c.addView(escRow, erp);
+
         if (!Schedules.exact(this)) { // Android 14+ asks the user for exact alarms
             LinearLayout.LayoutParams wp = full();
             wp.topMargin = dp(this, 8);

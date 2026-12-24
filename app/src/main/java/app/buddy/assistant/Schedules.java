@@ -101,6 +101,10 @@ public final class Schedules extends BroadcastReceiver {
         boolean resetContext;
         /** Optional short handoff note carried into each fresh scheduled run. */
         String handoffNote = "";
+        /** Optional model routing for scheduled runs (empty = chat's current agent/model). */
+        String backend = "", model = "";
+        /** Optional stronger fallback agent/model tried once if a scheduled run fails. */
+        String escalateBackend = "", escalateModel = "";
         /** Paused on the Scheduled page: kept, but doesn't run. */
         boolean paused;
         /** It runs at its times (minutes, days); off for a schedule that only starts on events. */
@@ -123,6 +127,10 @@ public final class Schedules extends BroadcastReceiver {
             p.quiet = quiet;
             p.resetContext = resetContext;
             p.handoffNote = handoffNote;
+            p.backend = backend;
+            p.model = model;
+            p.escalateBackend = escalateBackend;
+            p.escalateModel = escalateModel;
             p.paused = paused;
             p.timed = timed;
             p.events.addAll(events);
@@ -139,7 +147,10 @@ public final class Schedules extends BroadcastReceiver {
                 // "minute" (the first time) is what versions before several times read
                 return new JSONObject().put("minute", minutes[0]).put("minutes", new org.json.JSONArray(minutes))
                         .put("days", days).put("text", text).put("wake", wake).put("quiet", quiet)
-                        .put("reset_context", resetContext).put("handoff_note", handoffNote).put("paused", paused)
+                        .put("reset_context", resetContext).put("handoff_note", handoffNote)
+                        .put("backend", backend).put("model", model)
+                        .put("escalate_backend", escalateBackend).put("escalate_model", escalateModel)
+                        .put("paused", paused)
                         .put("timed", timed).put("events", new org.json.JSONArray(events)).put("wifi", wifi).put("bt", bt)
                         .put("bt_name", btName).put("unlock_from", unlockFrom).put("cap", cap);
             } catch (Exception e) {
@@ -173,6 +184,10 @@ public final class Schedules extends BroadcastReceiver {
             p.quiet = o.optBoolean("quiet");
             p.resetContext = o.optBoolean("reset_context");
             p.handoffNote = o.optString("handoff_note", "");
+            p.backend = o.optString("backend", "");
+            p.model = o.optString("model", "");
+            p.escalateBackend = o.optString("escalate_backend", "");
+            p.escalateModel = o.optString("escalate_model", "");
             p.paused = o.optBoolean("paused");
             if (!Events.NAMED_WIFI && !p.wifi.isEmpty()) { // (from the full Buddy's backup)
                 p.wifi = "";
@@ -649,9 +664,22 @@ public final class Schedules extends BroadcastReceiver {
         }
         prompt.append('\n').append(text);
         s.scheduledReset = reset;
+        if (l == null) {
+            s.routeBackend = s.schedule.backend;
+            s.routeModel = s.schedule.model;
+            s.escalateBackend = s.schedule.escalateBackend;
+            s.escalateModel = s.schedule.escalateModel;
+            s.escalatePrompt = prompt.toString();
+            s.escalateShown = text;
+            s.escalated = false;
+            s.escalateIsRule = false;
+        } else {
+            s.clearRouting();
+        }
         String err = ChatHub.get(app).sendScheduled(s, text, prompt.toString());
         if (err != null) {
             s.scheduledReset = false;
+            s.clearRouting();
             notice(app, s, app.getString(R.string.schedule_skipped_title, s.label()), err);
             return;
         }

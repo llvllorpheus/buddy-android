@@ -3619,4 +3619,11 @@
     <string name="tools_preset_coding">Coding</string>
     <string name="tools_preset_full">Full</string>
     <string name="tools_mcp_chat_title">MCP servers for this chat</string>
+
+    <!-- Per-schedule & per-rule model routing and failure escalation. -->
+    <string name="route_schedule_label">Model routing</string>
+    <string name="route_schedule_model">Model for scheduled runs</string>
+    <string name="route_chat_default">Chat default</string>
+    <string name="route_escalate_label">Escalate on failure</string>
+    <string name="route_escalating_note">Escalating to %1$s after failure</string>
 </resources>

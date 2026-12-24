@@ -28,6 +28,8 @@ final class Rules {
         String instruction = "";
         /** The agent that runs it (claude, codex, opencode, grok, copilot, pi, vibe or muse), and its model ("" for the agent's default). */
         String backend = "claude", model = "";
+        /** Optional stronger fallback agent/model tried once if a rule run fails. */
+        String escalateBackend = "", escalateModel = "";
         /**
          * Before acting: "ask" (approval cards wait for the user), "countdown" (they approve themselves) or "now" (a
          * message goes without a card). The last two cover sending a message only, after the second check.
@@ -45,7 +47,9 @@ final class Rules {
 
         JSONObject json() throws org.json.JSONException {
             return new JSONObject().put("id", id).put("pkg", pkg).put("app", app).put("from", from).put("words", words)
-                    .put("instruction", instruction).put("backend", backend).put("model", model).put("approval", approval)
+                    .put("instruction", instruction).put("backend", backend).put("model", model)
+                    .put("escalate_backend", escalateBackend).put("escalate_model", escalateModel)
+                    .put("approval", approval)
                     .put("seconds", seconds).put("limit", limit).put("on", on).put("chat", chat);
         }
 
@@ -59,6 +63,8 @@ final class Rules {
             r.instruction = o.optString("instruction");
             r.backend = o.optString("backend", "claude");
             r.model = o.optString("model", "");
+            r.escalateBackend = o.optString("escalate_backend", "");
+            r.escalateModel = o.optString("escalate_model", "");
             r.approval = o.optString("approval", "ask");
             r.seconds = o.optInt("seconds", 30);
             r.limit = o.optInt("limit", 20);

@@ -28,7 +28,7 @@
         android:shortcutLongLabel="@string/shortcut_chat_list_long">
         <intent
             android:action="app.buddy.assistant.shortcut.CHAT_LIST"
-            android:targetPackage="app.buddy.assistant"
+            android:targetPackage="app.buddy.assistant.fork"
             android:targetClass="app.buddy.assistant.ShortcutActivity" />
     </shortcut>
     <shortcut

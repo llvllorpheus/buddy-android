@@ -1536,15 +1536,14 @@ deny() {
 }
 input=$(cat)
 [ -n "$input" ] || deny
-parsed=$(printf '%s' "$input" | jq -r '[((.toolCall.name // "") | ascii_downcase), (.toolCall.args.ServerName // .toolCall.args.server_name // ""), (.toolCall.args.Path // .toolCall.args.AbsolutePath // .toolCall.args.path // "")] | @tsv' 2>/dev/null) || deny
-IFS=$(printf '\t') read -r tname srv path <<EOF
-$parsed
-EOF
+tname=$(printf '%s' "$input" | jq -r '(.toolCall.name // "") | ascii_downcase' 2>/dev/null) || deny
 if [ "$tname" = "call_mcp_tool" ] || [ "$tname" = "mcp_call" ]; then
+  srv=$(printf '%s' "$input" | jq -r '.toolCall.args.ServerName // .toolCall.args.server_name // ""' 2>/dev/null) || deny
   [ "$srv" = "phone" ] && { printf '%s\n' '{"decision":"allow"}'; exit 0; }
   deny
 fi
 if [ "$tname" = "read_file" ] || [ "$tname" = "view_file" ]; then
+  path=$(printf '%s' "$input" | jq -r '.toolCall.args.Path // .toolCall.args.AbsolutePath // .toolCall.args.path // ""' 2>/dev/null) || deny
   case "$path" in /*) ;; *) deny ;; esac
   case "/$path/" in */../*) deny ;; esac
   norm=$(realpath -m "$path" 2>/dev/null || printf '%s' "$path")

@@ -9,6 +9,7 @@ final class FullSideload implements Sideload {
 
     @Override
     public void maybeCheck(Context c) {
+        if (c.getPackageName().endsWith(".fork")) return;
         Updates.maybeCheck(c);
     }
 

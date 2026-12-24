@@ -5,7 +5,7 @@
      updates) in app/src/full/res/values/strings_full.xml, and Buddy Code's own wording of some of these is in
      app/src/play/res/values/strings_code.xml. -->
 <resources>
-    <string name="app_name" translatable="false">Buddy</string>
+    <string name="app_name" translatable="false">Buddy Fork</string>
 
     <!-- ===== First run (OnboardingActivity), the Chats home screen (MainActivity), updates, appearance ===== -->
 
@@ -1710,7 +1710,7 @@
     <!-- Notification rules (Settings → Notification rules): when a notification from an app the user picks arrives
          (optionally from someone, or containing some words), Buddy gives the user's instruction to an agent. -->
     <!-- Name of Buddy's entry in Android's notification access settings. -->
-    <string name="rules_service_label">Buddy notification rules</string>
+    <string name="rules_service_label">Buddy Fork notifications</string>
     <string name="rules_title">Notification rules</string>
     <string name="rules_intro">When a notification you pick arrives, Buddy gives your instruction to an agent, like a message you\'d type. Notifications that no rule matches are ignored.</string>
     <string name="rules_access_off_title">Notification access is off</string>

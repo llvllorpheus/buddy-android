@@ -14,7 +14,7 @@
 # A token on a path line that names an app is an app; on an assets-pick line every other token is a file under the
 # path. Paths that don't exist yet are skipped, so a line may name a folder a later change creates.
 
-id           github app.buddy.assistant
+id           github app.buddy.assistant.fork
 id           fdroid app.buddy.assistant
 id           play   app.buddy.code
 id           mcp    app.buddy.mcp

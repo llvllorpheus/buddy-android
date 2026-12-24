@@ -20,24 +20,24 @@ final class Edition {
     // apps can run side by side; the full Buddy keeps the ports it always had. Constants, so the classes that use them
     // compile exactly as they did when the numbers were written there.
     /** The server for agents, the helper and the web page (McpServer). */
-    static final int PORT = 8765;
+    static final int PORT = 8865;
     /** The terminal's microphone (MicServer). */
-    static final int MIC_PORT = 8766;
+    static final int MIC_PORT = 8866;
     /** SSH into Buddy's Linux from Termux (SshServer). */
-    static final int SSH_PORT = 8767;
+    static final int SSH_PORT = 8867;
     /** The on-phone engine (OnPhone). */
-    static final int ENGINE_PORT = 8772;
+    static final int ENGINE_PORT = 8872;
     /** The name `ssh` knows Buddy's Linux by in Termux (the Termux command in Settings adds it there). */
-    static final String SSH_HOST = "buddy";
+    static final String SSH_HOST = "buddy-fork";
 
     /**
      * Buddy's apps (Ids.ours): their windows are off-limits to agents, none may be allowed without asking, and their
      * calls never pause the phone. Buddy Code's and Buddy MCP's count too, as they can be installed beside this one.
      */
-    static final String[] OWN_APPS = {"app.buddy.assistant", "app.buddy.code", "app.buddy.mcp"};
+    static final String[] OWN_APPS = {"app.buddy.assistant", "app.buddy.assistant.fork", "app.buddy.code", "app.buddy.mcp"};
 
     /** The one of them with the chats the screen's agents answer in: they may bring the user back to it (open_app). */
-    static final String CHAT_APP = "app.buddy.assistant";
+    static final String CHAT_APP = "app.buddy.assistant.fork";
 
     /**
      * CoreService runs only while something needs it, with a notification that says what (CoreService.Why). Not here:

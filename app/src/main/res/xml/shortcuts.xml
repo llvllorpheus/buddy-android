@@ -8,7 +8,7 @@
         android:shortcutLongLabel="@string/shortcut_talk_long">
         <intent
             android:action="app.buddy.assistant.shortcut.TALK"
-            android:targetPackage="app.buddy.assistant"
+            android:targetPackage="app.buddy.assistant.fork"
             android:targetClass="app.buddy.assistant.ShortcutActivity" />
     </shortcut>
     <shortcut
@@ -18,7 +18,7 @@
         android:shortcutLongLabel="@string/main_new_chat">
         <intent
             android:action="app.buddy.assistant.shortcut.NEW_CHAT"
-            android:targetPackage="app.buddy.assistant"
+            android:targetPackage="app.buddy.assistant.fork"
             android:targetClass="app.buddy.assistant.ShortcutActivity" />
     </shortcut>
     <shortcut
@@ -28,7 +28,7 @@
         android:shortcutLongLabel="@string/shortcut_bubble_long">
         <intent
             android:action="app.buddy.assistant.shortcut.BUBBLE"
-            android:targetPackage="app.buddy.assistant"
+            android:targetPackage="app.buddy.assistant.fork"
             android:targetClass="app.buddy.assistant.ShortcutActivity" />
     </shortcut>
 </shortcuts>

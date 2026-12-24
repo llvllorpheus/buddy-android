@@ -783,6 +783,10 @@ final class Bubble extends Cards implements ChatHub.Listener {
             }
         });
         voiceBar.setVisibility(View.GONE);
+        voiceBar.onAttach(() -> {
+            if (manualMic.active() && !manualMic.isPaused()) manualMic.stop();
+            openInApp(true);
+        });
         voiceBar.useHintIn(heldBox);
         voiceBar.useComposer(box);
         // Above the composer, so while the mic is held its lock shows over it

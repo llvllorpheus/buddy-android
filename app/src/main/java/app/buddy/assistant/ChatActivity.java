@@ -658,6 +658,10 @@ public class ChatActivity extends Screen implements ChatHub.Listener, Browser.Li
             }
         });
         voiceBar.setVisibility(View.GONE);
+        voiceBar.onAttach(() -> {
+            if (manualMic.active() && !manualMic.isPaused()) manualMic.stop();
+            attachSheet();
+        });
         voiceBar.useHintIn(heldBox);
         voiceBar.useComposer(pill);
         root.addView(voiceBar, root.indexOfChild(pill), pp); // Above, the held mic's lock over it

@@ -108,6 +108,10 @@ final class ManualMic {
         return active;
     }
 
+    boolean isPaused() {
+        return active && paused;
+    }
+
     /** Its own listening is on (recording, or its words still coming); false paused with every word in. */
     boolean listensNow() {
         return active && !(paused && !anyPending());

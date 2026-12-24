@@ -170,6 +170,8 @@ final class Sessions {
         boolean incognito;
         /** This run may end quietly (a scheduled task's "only tell me when there's news"); quietSaid: it did. Runtime. */
         boolean quietRun, quietSaid;
+        /** Next scheduled run rotates the underlying agent session without re-injecting full chat history. Runtime. */
+        boolean scheduledReset;
         /** Linux tools: the agent may run commands and edit files in ~/.buddy/work (buddy-run's dev). Never on Play. */
         boolean dev;
         /** Long-task mode: the screen stays on while this chat works, and its end is a notification (see KeepAwake). */

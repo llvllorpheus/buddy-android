@@ -952,8 +952,10 @@ final class ChatHub {
             forAgent += "\n\n[The user's last message to you, which the team works on:]\n\n" + ses.liteAsk;
         }
         final String ask = forAgent; // (what a lite run is for: Continue tells it again)
-        final boolean fresh = ses.handover != null || ses.reseed;
-        if (fresh) forAgent = (ses.handover != null ? handover(ses) : reseedText(ses)) + forAgent;
+        final boolean freshReset = ses.scheduledReset;
+        ses.scheduledReset = false;
+        final boolean fresh = ses.handover != null || ses.reseed || freshReset;
+        if (ses.handover != null || ses.reseed) forAgent = (ses.handover != null ? handover(ses) : reseedText(ses)) + forAgent;
         // lite: the chat so far in words, before this message. Continue, and the leader carrying on by itself, go on with
         // the task liteAsk tells again: they get the words its run got, without that task (it isn't one of the earlier,
         // done ones). A rule's run works for someone else's message: none
@@ -997,6 +999,11 @@ final class ChatHub {
         ses.interrupted = false;
         // the user writing in an archived chat brings it back (not a sub-agent's: its parent's chat lists it)
         if (!scheduled && !rule && !sendingOwn && ses.parent.isEmpty()) ses.archived = false;
+        if (freshReset && ses.handover == null && !ses.reseed) {
+            ses.ctxUsed = 0;
+            ses.ctxWindow = 0;
+            add(ses, Kind.NOTE, app.getString(R.string.schedule_reset_note));
+        }
         boolean unnamed = ses.title.isEmpty();
         sessions.add(ses, sendingOwn ? Kind.NOTE : Kind.USER, text, hasFiles ? new ArrayList<>(files) : null);
         // (a schedule that opens a new chat each time would ask each time)

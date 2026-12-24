@@ -3588,4 +3588,12 @@
     <string name="maint_gap">The last check was too long ago to tell how fast Buddy grows.</string>
     <!-- Before a date and the size Buddy had then: the last time it was measured. -->
     <string name="maint_read">Last check</string>
+
+    <!-- Scheduled context reset and handoff note. -->
+    <string name="schedule_reset_context">Reset context on each run</string>
+    <string name="schedule_reset_context_info">Starts a fresh agent session each run while keeping visible chat history.</string>
+    <string name="schedule_handoff_label">Handoff note (optional)</string>
+    <string name="schedule_handoff_hint">Key facts to carry into each fresh run</string>
+    <string name="schedule_reset_note">Fresh session started (scheduled reset)</string>
+    <string name="schedules_fresh_tag">fresh session</string>
 </resources>

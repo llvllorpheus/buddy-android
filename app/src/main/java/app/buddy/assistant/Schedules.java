@@ -97,6 +97,10 @@ public final class Schedules extends BroadcastReceiver {
         boolean wake;
         /** Only tell the user when there's news: the agent can end a run without a notification (see ChatHub, QUIET). */
         boolean quiet;
+        /** Start a fresh agent session on each scheduled run while keeping visible chat history. */
+        boolean resetContext;
+        /** Optional short handoff note carried into each fresh scheduled run. */
+        String handoffNote = "";
         /** Paused on the Scheduled page: kept, but doesn't run. */
         boolean paused;
         /** It runs at its times (minutes, days); off for a schedule that only starts on events. */
@@ -117,6 +121,8 @@ public final class Schedules extends BroadcastReceiver {
             p.text = text;
             p.wake = wake;
             p.quiet = quiet;
+            p.resetContext = resetContext;
+            p.handoffNote = handoffNote;
             p.paused = paused;
             p.timed = timed;
             p.events.addAll(events);
@@ -132,7 +138,8 @@ public final class Schedules extends BroadcastReceiver {
             try {
                 // "minute" (the first time) is what versions before several times read
                 return new JSONObject().put("minute", minutes[0]).put("minutes", new org.json.JSONArray(minutes))
-                        .put("days", days).put("text", text).put("wake", wake).put("quiet", quiet).put("paused", paused)
+                        .put("days", days).put("text", text).put("wake", wake).put("quiet", quiet)
+                        .put("reset_context", resetContext).put("handoff_note", handoffNote).put("paused", paused)
                         .put("timed", timed).put("events", new org.json.JSONArray(events)).put("wifi", wifi).put("bt", bt)
                         .put("bt_name", btName).put("unlock_from", unlockFrom).put("cap", cap);
             } catch (Exception e) {
@@ -164,6 +171,8 @@ public final class Schedules extends BroadcastReceiver {
             p.text = o.optString("text");
             p.wake = o.optBoolean("wake");
             p.quiet = o.optBoolean("quiet");
+            p.resetContext = o.optBoolean("reset_context");
+            p.handoffNote = o.optString("handoff_note", "");
             p.paused = o.optBoolean("paused");
             if (!Events.NAMED_WIFI && !p.wifi.isEmpty()) { // (from the full Buddy's backup)
                 p.wifi = "";
@@ -633,9 +642,16 @@ public final class Schedules extends BroadcastReceiver {
                     .append(ChatHub.QUIET).append(", and Buddy won't notify them. Leave it out whenever there's news, ")
                     .append("a problem, or something for them to do.\n");
         }
+        boolean reset = l == null && s.schedule.resetContext;
+        if (reset && !s.schedule.handoffNote.trim().isEmpty()) {
+            prompt.append("[Handoff note from previous runs:]\n")
+                    .append(s.schedule.handoffNote.trim()).append("\n\n");
+        }
         prompt.append('\n').append(text);
+        s.scheduledReset = reset;
         String err = ChatHub.get(app).sendScheduled(s, text, prompt.toString());
         if (err != null) {
+            s.scheduledReset = false;
             notice(app, s, app.getString(R.string.schedule_skipped_title, s.label()), err);
             return;
         }

@@ -3245,6 +3245,36 @@ public class ChatActivity extends Screen implements ChatHub.Listener, Browser.Li
         quiet.setPaddingRelative(dp(this, 4), dp(this, 6), dp(this, 4), dp(this, 6));
         c.addView(quiet, full());
 
+        LinearLayout handoffBox = column(this);
+        EditText handoff = new EditText(this);
+        Ui.caret(handoff);
+        handoff.setText(p.handoffNote);
+        handoff.setHint(getString(R.string.schedule_handoff_hint));
+        handoff.setHintTextColor(MUTED);
+        handoff.setTextColor(TEXT);
+        handoff.setTextSize(14);
+        handoff.setTypeface(sans(this, 400));
+        handoff.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES | InputType.TYPE_TEXT_FLAG_AUTO_CORRECT);
+        handoff.setMinLines(2);
+        handoff.setMaxLines(4);
+        handoff.setGravity(Gravity.TOP | Gravity.START);
+        handoff.setBackground(outlined(this, BG, 12, OUTLINE, 1));
+        handoff.setPaddingRelative(dp(this, 12), dp(this, 8), dp(this, 12), dp(this, 8));
+        TextView hl = sectionLabel(this, getString(R.string.schedule_handoff_label));
+        hl.setPaddingRelative(dp(this, 4), dp(this, 6), 0, dp(this, 4));
+        handoffBox.addView(hl);
+        handoffBox.addView(handoff, full());
+        handoffBox.setVisibility(p.resetContext ? View.VISIBLE : View.GONE);
+        LinearLayout resetCtx = switchRow(this, getString(R.string.schedule_reset_context),
+                getString(R.string.schedule_reset_context_info), p.resetContext, on -> {
+                    p.resetContext = on;
+                    handoffBox.setVisibility(on ? View.VISIBLE : View.GONE);
+                });
+        resetCtx.setPaddingRelative(dp(this, 4), dp(this, 6), dp(this, 4), dp(this, 6));
+        c.addView(resetCtx, full());
+        c.addView(handoffBox, full());
+
         if (!Schedules.exact(this)) { // Android 14+ asks the user for exact alarms
             LinearLayout.LayoutParams wp = full();
             wp.topMargin = dp(this, 8);
@@ -3284,6 +3314,7 @@ public class ChatActivity extends Screen implements ChatHub.Listener, Browser.Li
         c.addView(btns, full());
         save.setOnClickListener(v -> {
             p.text = msg.getText().toString().trim();
+            p.handoffNote = handoff.getText().toString().trim();
             if (!p.timed && p.events.isEmpty()) {
                 Toast.makeText(this, R.string.schedule_need_start, Toast.LENGTH_SHORT).show();
                 return;

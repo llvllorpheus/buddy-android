@@ -156,4 +156,55 @@ final class ToolSwitch {
         return "The user turned the " + tool + " tool off (Buddy's Settings → Tools and connections → Tools, or this chat's "
                 + "Chat options → Tools). Do the task without it if you can; otherwise tell them it needs that tool.";
     }
+
+    /** Preset ids for one-tap per-chat tool & MCP profiles. */
+    static final String PRESET_UI_MINIMAL = "ui_minimal";
+    static final String PRESET_RESEARCH = "research";
+    static final String PRESET_CODING = "coding";
+    static final String PRESET_FULL = "full";
+
+    private static final Set<String> UI_MINIMAL_TOOLS = new HashSet<>(Arrays.asList(
+            "read_screen", "tap", "long_press", "type_text", "scroll", "swipe", "press",
+            "open_app", "wait", "wait_for", "do_steps", "confirm", "ask", "notify"));
+
+    private static final Set<String> CODING_TOOLS = new HashSet<>(Arrays.asList(
+            "read_screen", "open_app", "install_apk", "wait_for_install",
+            "confirm", "ask", "notify", "clipboard_read", "clipboard_write"));
+
+    /** Applies a named preset to a single chat's tool overrides and disabled MCP servers. */
+    static void applyPreset(Context c, Sessions.Session ses, String presetId) {
+        if (ses == null) return;
+        ses.tools.clear();
+        ses.disabledMcps.clear();
+        if (PRESET_FULL.equals(presetId)) return;
+        if (PRESET_UI_MINIMAL.equals(presetId)) {
+            for (String[] g : groups(Tools.lent())) {
+                for (int i = 1; i < g.length; i++) {
+                    String t = g[i];
+                    if (LOCKED.contains(t)) continue;
+                    ses.tools.put(t, UI_MINIMAL_TOOLS.contains(t));
+                }
+            }
+            for (McpServers.S s : McpServers.all()) {
+                if (s.on) ses.disabledMcps.add(s.id);
+            }
+        } else if (PRESET_RESEARCH.equals(presetId)) {
+            for (String[] g : groups(Tools.lent())) {
+                boolean keep = "browser".equals(g[0]) || "info".equals(g[0]) || "talk".equals(g[0]) || "quick".equals(g[0]);
+                for (int i = 1; i < g.length; i++) {
+                    String t = g[i];
+                    if (LOCKED.contains(t)) continue;
+                    ses.tools.put(t, keep);
+                }
+            }
+        } else if (PRESET_CODING.equals(presetId)) {
+            for (String[] g : groups(Tools.lent())) {
+                for (int i = 1; i < g.length; i++) {
+                    String t = g[i];
+                    if (LOCKED.contains(t)) continue;
+                    ses.tools.put(t, CODING_TOOLS.contains(t));
+                }
+            }
+        }
+    }
 }

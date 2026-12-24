@@ -2016,6 +2016,22 @@ final class ChatHub {
     /** Chat options → Tools → Same as Settings. */
     void clearTools(Sessions.Session ses) {
         ses.tools.clear();
+        ses.disabledMcps.clear();
+        sessions.save(ses);
+        changed();
+    }
+
+    /** Chat options → Tools → MCP server toggle. */
+    void setChatMcp(Sessions.Session ses, String id, boolean on) {
+        if (on) ses.disabledMcps.remove(id);
+        else ses.disabledMcps.add(id);
+        sessions.save(ses);
+        changed();
+    }
+
+    /** Chat options → Tools → Quick preset. */
+    void applyToolPreset(Sessions.Session ses, String presetId) {
+        ToolSwitch.applyPreset(app, ses, presetId);
         sessions.save(ses);
         changed();
     }

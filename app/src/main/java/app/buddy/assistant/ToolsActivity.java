@@ -114,7 +114,7 @@ public class ToolsActivity extends Screen {
         TextView intro = text(this, getString(chat == null ? R.string.tools_intro : R.string.tools_chat_intro), 12, MUTED);
         intro.setPaddingRelative(0, dp(this, 10), 0, 0);
         sum.addView(intro, full());
-        if (chat != null && !chat.tools.isEmpty()) { // back to what Settings says, for every tool
+        if (chat != null && (!chat.tools.isEmpty() || !chat.disabledMcps.isEmpty())) { // back to what Settings says, for every tool & MCP
             android.widget.Button same = button(this, getString(R.string.tools_chat_reset), false);
             same.setTextColor(ACCENT_TEXT);
             same.setBackground(rounded(this, ACCENT_SOFT, 12));
@@ -127,6 +127,63 @@ public class ToolsActivity extends Screen {
             sum.addView(same, sp);
         }
         body.addView(sum, full());
+
+        if (chat != null) {
+            LinearLayout presetBox = column(this);
+            presetBox.setBackground(rounded(this, CARD, 18));
+            presetBox.setPaddingRelative(dp(this, 16), dp(this, 12), dp(this, 16), dp(this, 12));
+            presetBox.addView(sectionLabel(this, getString(R.string.tools_presets_title)));
+            LinearLayout row1 = row(this);
+            row1.setPaddingRelative(0, dp(this, 8), 0, 0);
+            LinearLayout row2 = row(this);
+            row2.setPaddingRelative(0, dp(this, 8), 0, 0);
+            String[][] presets = {
+                    {ToolSwitch.PRESET_UI_MINIMAL, getString(R.string.tools_preset_ui_minimal)},
+                    {ToolSwitch.PRESET_RESEARCH, getString(R.string.tools_preset_research)},
+                    {ToolSwitch.PRESET_CODING, getString(R.string.tools_preset_coding)},
+                    {ToolSwitch.PRESET_FULL, getString(R.string.tools_preset_full)},
+            };
+            for (int i = 0; i < presets.length; i++) {
+                final String pid = presets[i][0];
+                android.widget.Button pb = button(this, presets[i][1], false);
+                pb.setSingleLine(true);
+                pb.setOnClickListener(v -> {
+                    ChatHub.get(this).applyToolPreset(chat, pid);
+                    Toast.makeText(this, presets[i][1], Toast.LENGTH_SHORT).show();
+                    build();
+                });
+                LinearLayout.LayoutParams pbp = new LinearLayout.LayoutParams(0, dp(this, 40), 1);
+                if (i % 2 == 0) pbp.setMarginEnd(dp(this, 8));
+                (i < 2 ? row1 : row2).addView(pb, pbp);
+            }
+            presetBox.addView(row1, full());
+            presetBox.addView(row2, full());
+            LinearLayout.LayoutParams pboxP = full();
+            pboxP.topMargin = dp(this, 10);
+            body.addView(presetBox, pboxP);
+
+            java.util.List<McpServers.S> mcps = McpServers.all();
+            java.util.List<McpServers.S> activeMcps = new java.util.ArrayList<>();
+            for (McpServers.S s : mcps) if (s.on) activeMcps.add(s);
+            if (!activeMcps.isEmpty()) {
+                LinearLayout mcpBox = group(this);
+                TextView ml = sectionLabel(this, getString(R.string.tools_mcp_chat_title));
+                ml.setPaddingRelative(dp(this, 16), dp(this, 12), dp(this, 16), dp(this, 4));
+                mcpBox.addView(ml);
+                for (McpServers.S s : activeMcps) {
+                    boolean enabledHere = !chat.disabledMcps.contains(s.id);
+                    int toolCount = s.tools == null ? 0 : s.tools.length();
+                    String info = toolCount > 0 ? toolCount + " tools · " + s.host() : s.host();
+                    addToGroup(this, mcpBox, switchRow(this, s.id, info, enabledHere, on -> {
+                        ChatHub.get(this).setChatMcp(chat, s.id, on);
+                        build();
+                    }), 16);
+                }
+                LinearLayout.LayoutParams mp = full();
+                mp.topMargin = dp(this, 10);
+                body.addView(mcpBox, mp);
+            }
+        }
 
         for (String[] g : groups) {
             int on = 0, own = 0;

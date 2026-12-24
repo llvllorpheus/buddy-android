@@ -113,7 +113,7 @@ final class Helper {
                 if (screen != null) screen.prepare(1000); // (what it is told below says whether it can use the screen now)
                 writePermissions(app);
                 writePrompts(app);
-                writeTokenPrefs(app);
+                writeTokenPrefs(app, chat);
                 if (args.length > 2 && "ask".equals(args[0]) && "hermes".equals(args[2])) HermesServer.start(app);
                 p = Linux.builder(app, cmd).start();
                 p.getOutputStream().close();
@@ -388,13 +388,36 @@ final class Helper {
         return ours + "\n\n" + now;
     }
 
-    private static void writeTokenPrefs(Context c) {
+    private static void writeTokenPrefs(Context c, String chat) {
         try {
             File f = new File(Linux.root(c), "root/.buddy/prune-screens");
             File parent = f.getParentFile();
             if (parent != null) parent.mkdirs();
             try (FileOutputStream o = new FileOutputStream(f)) {
                 o.write((Prefs.pruneScreens(c) ? "1\n" : "0\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            }
+            if (chat != null && !chat.isEmpty() && chat.matches("[A-Za-z0-9_-]{1,64}")) {
+                File mcpOff = new File(Linux.root(c), "root/.buddy/sessions/" + chat + "/mcp-off");
+                Sessions.Session ses = ChatHub.get(c).sessions.find(chat);
+                java.util.List<String> off = new java.util.ArrayList<>();
+                if (ses != null) {
+                    synchronized (ses.disabledMcps) {
+                        off.addAll(ses.disabledMcps);
+                    }
+                }
+                if (off.isEmpty()) {
+                    if (mcpOff.exists()) mcpOff.delete();
+                } else {
+                    File mp = mcpOff.getParentFile();
+                    if (mp != null) mp.mkdirs();
+                    StringBuilder sb = new StringBuilder();
+                    for (String id : off) {
+                        if (id != null && id.matches("[a-z0-9_]{1,32}")) sb.append(id).append('\n');
+                    }
+                    try (FileOutputStream o = new FileOutputStream(mcpOff)) {
+                        o.write(sb.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                    }
+                }
             }
         } catch (Exception e) {
             android.util.Log.w("Buddy", "writeTokenPrefs", e);

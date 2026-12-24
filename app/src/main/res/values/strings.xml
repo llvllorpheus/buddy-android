@@ -3611,4 +3611,12 @@
     <string name="token_auto_reset_note">Context threshold reached (%1$s / %2$s) — next message starts a fresh session with summary</string>
     <string name="token_reset_session">Reset session now</string>
     <string name="token_reset_queued_note">Fresh session queued — your next message will start clean with summary</string>
+
+    <!-- Per-chat tool & MCP presets. -->
+    <string name="tools_presets_title">Quick presets</string>
+    <string name="tools_preset_ui_minimal">UI Minimal</string>
+    <string name="tools_preset_research">Research / RAG</string>
+    <string name="tools_preset_coding">Coding</string>
+    <string name="tools_preset_full">Full</string>
+    <string name="tools_mcp_chat_title">MCP servers for this chat</string>
 </resources>

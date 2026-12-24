@@ -505,8 +505,17 @@ final class McpServer {
                 if (f == null || !f.isFile()) send(out, 404, null, null);
                 else sendFile(out, f);
             } else if (path.startsWith(McpServers.PATH)) {
-                // an agent's call to one of the user's own MCP servers: on to it with its key (see McpServers)
-                McpServers.relay(BuddyApp.context(), method, rawPath, headers, body, out);
+                String mcpId = path.substring(McpServers.PATH.length());
+                int sl = mcpId.indexOf('/');
+                if (sl >= 0) mcpId = mcpId.substring(0, sl);
+                String caller = CALLER_CHAT.get();
+                Sessions.Session callerSes = caller == null ? null : ChatHub.get(BuddyApp.context()).sessions.find(caller);
+                if (callerSes != null && callerSes.disabledMcps.contains(mcpId)) {
+                    send(out, 403, "application/json", "{\"error\":\"MCP server disabled for this chat\"}".getBytes(StandardCharsets.UTF_8));
+                } else {
+                    // an agent's call to one of the user's own MCP servers: on to it with its key (see McpServers)
+                    McpServers.relay(BuddyApp.context(), method, rawPath, headers, body, out);
+                }
             } else if (path.startsWith(Relay.PATH)) {
                 // an agent's API request with Buddy's token: on to the service with the real key (see Relay)
                 Relay.handle(BuddyApp.context(), method, rawPath, headers, body, out);

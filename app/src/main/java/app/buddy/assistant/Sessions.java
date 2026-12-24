@@ -222,6 +222,8 @@ final class Sessions {
         final java.util.Set<String> liteGroups = java.util.Collections.synchronizedSet(new java.util.LinkedHashSet<>());
         /** Chat options → Tools: this chat's own on or off for a tool; the rest follow Settings (see ToolSwitch). */
         final java.util.Map<String, Boolean> tools = new java.util.concurrent.ConcurrentHashMap<>();
+        /** Chat options → Tools → MCP servers: server IDs disabled in this chat (saves tool definitions every turn). */
+        final java.util.Set<String> disabledMcps = java.util.Collections.synchronizedSet(new java.util.LinkedHashSet<>());
         /**
          * Its start may be missing: it had hit the 150 messages Buddy kept until 2.2.28. The chat then offers to load
          * the earlier ones from its agent's own record (see ChatHub.restoreEarlier), once.
@@ -769,6 +771,9 @@ final class Sessions {
         }
         if (s.lite != null) o.put("lite", s.lite.booleanValue());
         if (!s.tools.isEmpty()) o.put("tools", new JSONObject(new java.util.HashMap<String, Object>(s.tools)));
+        synchronized (s.disabledMcps) {
+            if (!s.disabledMcps.isEmpty()) o.put("disabled_mcps", new JSONArray(s.disabledMcps));
+        }
         synchronized (s.liteGroups) {
             if (!s.liteGroups.isEmpty()) o.put("lite_groups", new JSONArray(s.liteGroups));
         }
@@ -839,6 +844,8 @@ final class Sessions {
         }
         JSONArray lg = o.optJSONArray("lite_groups");
         for (int i = 0; lg != null && i < lg.length(); i++) s.liteGroups.add(lg.optString(i));
+        JSONArray dm = o.optJSONArray("disabled_mcps");
+        for (int i = 0; dm != null && i < dm.length(); i++) s.disabledMcps.add(dm.optString(i));
         s.approvals = o.optString("approvals", "");
         s.shellAsk = o.optString("shell_ask", "");
         s.handover = o.optString("handover", "").isEmpty() ? null : o.optString("handover");

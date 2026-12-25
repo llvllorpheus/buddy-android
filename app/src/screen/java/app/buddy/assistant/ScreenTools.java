@@ -529,8 +529,20 @@ final class ScreenTools implements ToolProvider {
         }
         screen().screenChangedByUser();
         String r = how.get() == null ? "NOT DONE: Buddy stopped waiting." : how.get();
-        return r + (r.startsWith("DONE") ? " Call read_screen to see where they are now."
+        String out = r + (r.startsWith("DONE") ? " Call read_screen to see where they are now."
                 : " Call read_screen, then point it out again or ask the user.");
+        String back = afterUserStep(c);
+        return back != null ? out + "\n\n" + back : out;
+    }
+
+    String afterUserStep(ScreenCall c) {
+        if (c == null || c.chat == null || c.key != null || host.displays() == null) return null;
+        String msg = host.displays().returnToBackground(c.chat);
+        if (msg != null) {
+            Tools.DISPLAY.remove();
+            host.note(c, ctx.getString(R.string.background_returned));
+        }
+        return msg;
     }
 
     /** The switch or checkbox a mark on n is about: n itself, or the only one in its row; else null. */
@@ -627,10 +639,10 @@ final class ScreenTools implements ToolProvider {
             Thread.sleep(1500);
         } catch (InterruptedException ignored) {
         }
-        host.note(c, ctx.getString(R.string.background_brought));
+        host.note(c, ctx.getString(R.string.background_brought_temp));
         return "This chat was working in the background, on a screen the user can't see, and " + why + ". So Buddy moved "
-                + (app == null ? "the chat" : app) + " to the user's real screen and turned background mode off for "
-                + "this chat: from now on you work on the real screen. Element ids changed: call read_screen, then do "
+                + (app == null ? "the chat" : app) + " to the user's real screen temporarily and will return this chat "
+                + "to background mode after the user finishes. Element ids changed: call read_screen, then do "
                 + "this step again.";
     }
 

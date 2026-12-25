@@ -493,6 +493,11 @@ abstract class ScreenService extends AccessibilityService implements ScreenLayer
     }
 
     @Override
+    public String afterUserStep(ScreenCall call) {
+        return screenTools.afterUserStep(call);
+    }
+
+    @Override
     public AutoCloseable highlight(JSONArray targets, ScreenCall call, Consumer<String> done) throws JSONException {
         return screenTools.highlight(targets, done);
     }

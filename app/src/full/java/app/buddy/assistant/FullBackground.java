@@ -106,7 +106,14 @@ final class FullBackground implements BackgroundMode, HiddenDisplays {
         BuddyService svc = BuddyService.get();
         Sessions.Session ses = svc == null ? null : ChatHub.get(svc).sessions.find(chat);
         if (ses == null) throw new HiddenDisplays.Unavailable("the chat is gone");
-        return Background.bringToScreen(svc, ses);
+        return Background.bringToScreen(svc, ses, true);
+    }
+
+    @Override
+    public String returnToBackground(String chat) {
+        BuddyService svc = BuddyService.get();
+        Sessions.Session ses = svc == null || chat == null ? null : ChatHub.get(svc).sessions.find(chat);
+        return ses == null ? null : Background.returnToBackground(svc, ses);
     }
 
     @Override

@@ -148,11 +148,28 @@ final class TakeOver {
         return said.isEmpty() ? "the app didn't move (exit " + r[0].trim() + ")" : said;
     }
 
+    /** Moves the task in front on that hidden display to the user's screen; returns its task id, or -1 if none moved. */
+    static int moveToUserTask(Context c, int display) throws Background.Unavailable {
+        if (display == Display.DEFAULT_DISPLAY) return -1;
+        int task = topTask(c, display);
+        return task >= 0 && move(c, task, Display.DEFAULT_DISPLAY) == null ? task : -1;
+    }
+
     /** The task in front on that hidden display to the user's screen (for "Show on my screen"); false when none moved. */
     static boolean moveToUser(Context c, int display) throws Background.Unavailable {
-        if (display == Display.DEFAULT_DISPLAY) return false;
-        int task = topTask(c, display);
-        return task >= 0 && move(c, task, Display.DEFAULT_DISPLAY) == null;
+        return moveToUserTask(c, display) >= 0;
+    }
+
+    static int topTaskOnDefault(Context c) throws Background.Unavailable {
+        return topTask(c, Display.DEFAULT_DISPLAY);
+    }
+
+    static boolean moveToDisplay(Context c, int task, int display) throws Background.Unavailable {
+        return task >= 0 && display != Display.DEFAULT_DISPLAY && move(c, task, display) == null;
+    }
+
+    static void noteReturned(String chat) {
+        if (chat != null) backAt.put(chat, SystemClock.elapsedRealtime());
     }
 
     /** As below, through the connected service; without one, nothing happens (null). */

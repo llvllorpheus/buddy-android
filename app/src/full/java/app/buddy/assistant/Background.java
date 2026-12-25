@@ -53,9 +53,25 @@ final class Background {
     private static volatile String detail = "";
     private static volatile Runnable listener;
     private static volatile long waitUntil;
+    private static final class PendingReturn {
+        final int task;
+        final String pkg;
+
+        PendingReturn(int task, String pkg) {
+            this.task = task;
+            this.pkg = pkg;
+        }
+    }
+
     /** chat → the id of its display, while the helper has one for it. */
     private static final Map<String, Integer> displays = new ConcurrentHashMap<>();
+    /** chat → task/app temporarily moved to the user's screen for a prompt, to return afterward. */
+    private static final Map<String, PendingReturn> pendingReturn = new ConcurrentHashMap<>();
     private static final Object starting = new Object();
+
+    static void clearPendingReturn(String chat) {
+        if (chat != null) pendingReturn.remove(chat);
+    }
 
     private Background() {
     }
@@ -211,6 +227,13 @@ final class Background {
      * for).
      */
     static void rest(final Context c, final String chat) {
+        if (pendingReturn.remove(chat) != null) {
+            new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+                ChatHub hub = ChatHub.get(c);
+                Sessions.Session ses = hub.sessions.find(chat);
+                if (ses != null && !ses.background) hub.setBackground(ses, true);
+            });
+        }
         if (!displays.containsKey(chat)) return;
         new Thread(() -> {
             try {
@@ -263,16 +286,22 @@ final class Background {
      * the main thread (it talks to the helper).
      */
     static String bringToScreen(BuddyService svc, Sessions.Session ses) {
+        return bringToScreen(svc, ses, false);
+    }
+
+    static String bringToScreen(BuddyService svc, Sessions.Session ses, boolean returnAfterPrompt) {
         String pkg = appOn(svc, ses.id);
         android.content.Intent launch = pkg == null ? null : svc.getPackageManager().getLaunchIntentForPackage(pkg);
         // the chat's own task, by its id: a relaunch brought up the user's own copy of the app instead of the page the
         // agent opened by a link (see TakeOver); only when that fails, the relaunch as before
+        int movedTask = -1;
         boolean moved = false;
         // (not a take-over: TakeOver's watch would see the chat's task arrive on the user's screen and pause the chat)
         boolean mine = TakeOver.BUSY.add(ses.id);
         try {
             try {
-                moved = TakeOver.moveToUser(svc, displayOf(ses.id));
+                movedTask = TakeOver.moveToUserTask(svc, displayOf(ses.id));
+                moved = movedTask >= 0;
             } catch (Unavailable ignored) {
             }
             if (!moved && !TakeOver.active(ses.id) && launch != null && launch.getComponent() != null) {
@@ -292,9 +321,55 @@ final class Background {
         } finally {
             if (mine) TakeOver.BUSY.remove(ses.id);
         }
+        if (returnAfterPrompt) pendingReturn.put(ses.id, new PendingReturn(movedTask, pkg));
+        else pendingReturn.remove(ses.id);
         HiddenMute.check(svc); // on the user's screen, the app is heard again
-        svc.runOnMain(() -> ChatHub.get(svc).setBackground(ses, false));
+        setBackgroundSync(svc, ses, false);
         return launch == null ? null : pkg;
+    }
+
+    /** After a full-screen prompt ends, move the app back to the hidden display and re-enable background mode. */
+    static String returnToBackground(BuddyService svc, Sessions.Session ses) {
+        PendingReturn pr = ses == null ? null : pendingReturn.remove(ses.id);
+        if (pr == null || !setUp(svc)) return null;
+        setBackgroundSync(svc, ses, true);
+        boolean mine = TakeOver.BUSY.add(ses.id);
+        try {
+            int d = display(svc, ses.id);
+            boolean moved = pr.task >= 0 && TakeOver.moveToDisplay(svc, pr.task, d);
+            if (!moved && pr.pkg != null && pr.pkg.equals(svc.appOn(Display.DEFAULT_DISPLAY))) {
+                int top = TakeOver.topTaskOnDefault(svc);
+                moved = TakeOver.moveToDisplay(svc, top, d);
+            }
+            if (moved) TakeOver.noteReturned(ses.id);
+            if (moved) {
+                return "Buddy moved " + (pr.pkg == null ? "the app" : pr.pkg)
+                        + " back to your background screen and turned background mode back on. Element ids changed: call read_screen before your next action.";
+            }
+            return "Buddy turned background mode back on for this chat (the previous app could not be moved back automatically). Call read_screen or open_app on your background screen.";
+        } catch (Unavailable e) {
+            return "Buddy turned background mode back on for this chat, but couldn't move the app back right now: " + e.getMessage() + ".";
+        } finally {
+            HiddenMute.check(svc);
+            if (mine) TakeOver.BUSY.remove(ses.id);
+        }
+    }
+
+    private static void setBackgroundSync(BuddyService svc, Sessions.Session ses, boolean on) {
+        ses.background = on;
+        java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
+        svc.runOnMain(() -> {
+            try {
+                ChatHub.get(svc).setBackground(ses, on);
+            } finally {
+                done.countDown();
+            }
+        });
+        try {
+            done.await(3, TimeUnit.SECONDS);
+        } catch (InterruptedException ignored) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     /** Displays of chats that are still at work stay, however long the agent thinks or a card waits (see Shell.IDLE_MS). */

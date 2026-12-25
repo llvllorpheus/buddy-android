@@ -739,16 +739,22 @@ final class Tools {
                 ScreenLayer layer = svc.screen();
                 if (layer != null && shut(layer) != null) layer = null; // (nothing of the screen for this caller)
                 JSONArray hl = layer == null ? null : a.optJSONArray("highlight");
-                ScreenCall by = hl == null ? null : ScreenCall.current(svc);
+                ScreenCall by = layer == null ? null : ScreenCall.current(svc);
                 if (hl != null && hl.length() > 0) { // the user does this step themselves, so on their own screen
                     String told = layer.route(name, a, by);
                     if (told != null) return text(told);
                 }
                 AtomicReference<String> stepDone = new AtomicReference<>();
+                String answer;
                 try (AutoCloseable outlined = hl == null ? null : layer.highlight(hl, by, stepDone::set)) {
-                    return text(svc.askQuestion(a.getString("question"), options, outlined != null, stepDone::get,
-                            Edition.screenReady() ? "read_screen" : null));
+                    answer = svc.askQuestion(a.getString("question"), options, outlined != null, stepDone::get,
+                            Edition.screenReady() ? "read_screen" : null);
                 }
+                if (layer != null && by != null) {
+                    String back = layer.afterUserStep(by);
+                    if (back != null) answer = answer + "\n\n" + back;
+                }
+                return text(answer);
             }
             case "add_notification_rule": return text(addRule(a));
             case "schedule_message":

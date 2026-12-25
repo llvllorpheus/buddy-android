@@ -164,6 +164,11 @@ interface ScreenLayer extends ToolProvider {
         return null;
     }
 
+    /** Called after a user-facing prompt (ask / point_out with wait) finishes; returns a note for the agent if state changed. */
+    default String afterUserStep(ScreenCall c) {
+        return null;
+    }
+
     /** Where approval cards show over any app; null: nowhere, so they show in the chat screens (any thread). */
     default Cards cards() {
         return null;

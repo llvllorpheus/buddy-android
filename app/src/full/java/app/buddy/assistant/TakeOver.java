@@ -195,6 +195,18 @@ final class TakeOver {
         return displayOfTask(tasks(c, true), task) == display ? null : err;
     }
 
+    static int topTaskOnDefault(Context c) throws Background.Unavailable {
+        return topTask(c, Display.DEFAULT_DISPLAY);
+    }
+
+    static boolean moveToDisplay(Context c, int task, int display) throws Background.Unavailable {
+        return task >= 0 && display != Display.DEFAULT_DISPLAY && move(c, task, display) == null;
+    }
+
+    static void noteReturned(String chat) {
+        if (chat != null) backAt.put(chat, SystemClock.elapsedRealtime());
+    }
+
     /** As below, through the connected service; without one, nothing happens (null). */
     static String take(String chat) {
         BuddyService svc = BuddyService.get();

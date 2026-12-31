@@ -140,7 +140,10 @@ final class FullChatUi implements FullFeatures.ChatExtras {
         info.setPaddingRelative(0, dp(a, 6), 0, 0);
         c.addView(info, full());
         final LinearLayout sw = switchRow(a, a.getString(R.string.chat_background), a.getString(R.string.chat_background_info),
-                ses.background, this::background);
+                ses.background, on -> {
+                    if (!on) Background.clearPendingReturn(ses.id);
+                    background(on);
+                });
         switched = () -> ((Ui.SwitchRow) sw).set(ses.background);
         sw.setPaddingRelative(dp(a, 4), dp(a, 12), dp(a, 4), dp(a, 4));
         c.addView(sw, full());
@@ -262,6 +265,7 @@ final class FullChatUi implements FullFeatures.ChatExtras {
         final LinearLayout sw = switchRow(a, a.getString(R.string.chat_background), a.getString(R.string.chat_background_short),
                 ready && ses.background, on -> {
                     if (ready) {
+                        if (!on) Background.clearPendingReturn(ses.id);
                         background(on);
                         return;
                     }

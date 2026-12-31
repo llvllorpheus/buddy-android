@@ -39,6 +39,11 @@ interface HiddenDisplays {
     /** The same for a chat, whose background mode goes off with it. Unavailable: the chat is gone. */
     String bringToScreen(String chat) throws Unavailable;
 
+    /** Move a temporarily surfaced app back to the chat's hidden display and restore background mode. */
+    default String returnToBackground(String chat) {
+        return null;
+    }
+
     /** A step of it on the phone's own screen went through: the app in front is the one it works in now. opened: it opened one. */
     void worked(String key, boolean opened);
 

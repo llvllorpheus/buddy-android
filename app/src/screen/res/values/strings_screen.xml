@@ -24,6 +24,8 @@
     <!-- ===== Background mode (BackgroundActivity, Background): an agent works on a screen of its own that the user doesn't see ===== -->
     <!-- Note in the chat when a step needs the user and the app moves from the background screen to the real one. -->
     <string name="background_brought">Moved to your screen: this step needs you. Background mode is off for this chat now.</string>
+    <string name="background_brought_temp">Moved to your screen: this step needs you. Background mode will resume once you’re done.</string>
+    <string name="background_returned">Returned to background mode.</string>
     <string name="tool_read_screen">Read the screen</string>
     <string name="tool_read_screen_info">Reads what\'s on the screen: texts, buttons and fields</string>
     <string name="tool_screenshot">Screenshot</string>

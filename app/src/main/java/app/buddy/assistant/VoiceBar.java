@@ -50,6 +50,13 @@ final class VoiceBar extends LinearLayout {
     private ImageButton redoButton;
     private Runnable onRedo;
     private boolean redoCan;
+    private ImageButton attachButton;
+    private Runnable onAttach;
+
+    void onAttach(Runnable r) {
+        onAttach = r;
+        if (attachButton != null) attachButton.setVisibility(r != null ? VISIBLE : GONE);
+    }
 
     void onRedo(Runnable r) {
         onRedo = r;
@@ -167,6 +174,20 @@ final class VoiceBar extends LinearLayout {
             LayoutParams stp = new LayoutParams(0, dp(c, 46), 1);
             stp.leftMargin = stp.rightMargin = dp(c, 10);
             controls.addView(stop, stp);
+            ImageButton attach = new ImageButton(c);
+            attachButton = attach;
+            attach.setImageResource(R.drawable.ms_attach_file);
+            attach.setContentDescription(c.getString(R.string.chat_attach_description));
+            attach.setScaleType(ImageView.ScaleType.CENTER);
+            attach.setImageTintList(ColorStateList.valueOf(TEXT));
+            attach.setBackground(oval(CARD2));
+            attach.setOnClickListener(v -> {
+                if (onAttach != null) onAttach.run();
+            });
+            attach.setVisibility(GONE);
+            LayoutParams atp = new LayoutParams(dp(c, 46), dp(c, 46));
+            atp.setMarginEnd(dp(c, 8));
+            controls.addView(attach, atp);
             ImageButton send = new ImageButton(c);
             sendButton = send;
             send.setImageResource(R.drawable.ms_arrow_upward);

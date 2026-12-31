@@ -1120,7 +1120,11 @@ link_skills() {
 # which never enters Linux. None in a notification rule's run (it works for someone else's message).
 mcp_extra() {
   if [ "${DEV:-}" = rule ] || [ ! -s "$D/mcp-servers.json" ]; then echo '[]'; return; fi
-  jq -c '[.[] | select((.name // "") | test("^[a-z0-9_]{1,32}$")) | select(.name != "phone")]' "$D/mcp-servers.json" 2>/dev/null || echo '[]'
+  local off=",${BUDDY_MCP_OFF:-},"
+  if [ -n "${SID:-}" ] && [ -s "$D/sessions/$SID/mcp-off" ]; then
+    off="$off$(tr '\r\n' ',,' < "$D/sessions/$SID/mcp-off"),"
+  fi
+  jq -c --arg off "$off" '[.[] | select((.name // "") | test("^[a-z0-9_]{1,32}$")) | select(.name != "phone") | select(($off | contains("," + .name + ",")) | not)]' "$D/mcp-servers.json" 2>/dev/null || echo '[]'
 }
 # servers_up: the names of those that answer now, each asked at the same time, for 8 seconds at most
 servers_up() {

@@ -2901,6 +2901,12 @@ public class ChatActivity extends Screen implements ChatHub.Listener, Browser.Li
             });
             gChat.addView(lead(incognito[0], icon(this, R.drawable.bd_incognito, MUTED, 22)), full());
         }
+        gChat.addView(lead(switchRow(this, getString(R.string.token_lean_screen),
+                getString(R.string.token_lean_screen_info), Prefs.leanScreen(this),
+                on -> Prefs.setLeanScreen(this, on)), icon(this, R.drawable.ms_speed, MUTED, 22)), full());
+        gChat.addView(lead(switchRow(this, getString(R.string.token_prune_screens),
+                getString(R.string.token_prune_screens_info), Prefs.pruneScreens(this),
+                on -> Prefs.setPruneScreens(this, on)), icon(this, R.drawable.ms_delete, MUTED, 22)), full());
         // a group with nothing in it for this chat (a sub-agent's, another agent's): not shown
         for (LinearLayout g : new LinearLayout[]{gWork, gMay, gModel, gChat}) {
             if (g.getChildCount() > 0) continue;

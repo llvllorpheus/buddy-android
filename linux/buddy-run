@@ -1124,7 +1124,7 @@ mcp_extra() {
   if [ -n "${SID:-}" ] && [ -s "$D/sessions/$SID/mcp-off" ]; then
     off="$off$(tr '\r\n' ',,' < "$D/sessions/$SID/mcp-off"),"
   fi
-  jq -c --arg off "$off" '[.[] | select((.name // "") | test("^[a-z0-9_]{1,32}$")) | select(.name != "phone") | select(($off | contains("," + .name + ",")) | not)]' "$D/mcp-servers.json" 2>/dev/null || echo '[]'
+  jq -c --arg off "$off" '[.[] | select((.name // "") | test("^[a-z0-9_]{1,32}$")) | select(.name != "phone") | .name as $n | select(($off | contains("," + $n + ",")) | not)]' "$D/mcp-servers.json" 2>/dev/null || echo '[]'
 }
 # servers_up: the names of those that answer now, each asked at the same time, for 8 seconds at most
 servers_up() {

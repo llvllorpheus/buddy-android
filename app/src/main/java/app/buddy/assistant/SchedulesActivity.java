@@ -97,7 +97,8 @@ public class SchedulesActivity extends Screen implements ChatHub.Listener {
         if (s.schedule != null) {
             Schedules.Plan p = s.schedule;
             TextView when = text(this, p.summary(this) + (p.paused ? " · " + getString(R.string.schedules_paused) : "")
-                    + (p.quiet ? " · " + getString(R.string.schedules_quiet_tag) : ""), 14, p.paused ? MUTED : ACCENT_TEXT);
+                    + (p.quiet ? " · " + getString(R.string.schedules_quiet_tag) : "")
+                    + (p.resetContext ? " · " + getString(R.string.schedules_fresh_tag) : ""), 14, p.paused ? MUTED : ACCENT_TEXT);
             card.addView(when, gap(10));
             if (!p.events.isEmpty()) { // how many of today's runs from events are used
                 card.addView(text(this, getString(R.string.schedule_events_today, Events.runsToday(this, s.id), p.cap),

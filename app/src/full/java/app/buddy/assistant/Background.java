@@ -39,9 +39,9 @@ final class Background {
     /** In front of a chat's id: the bubble's live picture is that chat's background screen, not a browser tab. */
     static final String KEY = ScreenLayer.HIDDEN;
     /** Where the helper listens (this phone only). */
-    static final int PORT = 8771;
+    static final int PORT = 8871;
     /** Where the helper's own output goes (the shell user's folder): read back when it doesn't start. */
-    private static final String LOG = "/data/local/tmp/buddy-helper.log";
+    private static final String LOG = "/data/local/tmp/buddy-fork-helper.log";
     private static final String SECURE = "android.permission.WRITE_SECURE_SETTINGS";
 
     /** Set up, step by step; the screen shows it. */
@@ -956,7 +956,7 @@ final class Background {
      * killed it before the new helper started. Nothing secret is in it: whoever gets to see it learns nothing (HelperKeys).
      */
     private static String helperLine(Context c) {
-        return "pkill -f '^app_process.*assistant.Shell'; CLASSPATH=" + c.getPackageCodePath()
+        return "pkill -f '^app_process.*assistant.Shell " + PORT + "'; CLASSPATH=" + c.getPackageCodePath()
                 + " setsid app_process / " + Shell.class.getName() + " " + PORT + " " + HelperKeys.authority(c)
                 + " " + android.os.Process.myUid() / 100_000
                 + " >" + LOG + " 2>&1 </dev/null &";

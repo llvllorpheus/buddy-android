@@ -102,7 +102,7 @@
              permission is one the shell user has and no app can get. -->
         <provider
             android:name=".HelperKeys"
-            android:authorities="app.buddy.assistant.helper"
+            android:authorities="${applicationId}.helper"
             android:exported="true"
             android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
 

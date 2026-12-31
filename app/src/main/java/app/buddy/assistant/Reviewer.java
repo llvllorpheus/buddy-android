@@ -258,6 +258,4 @@ final class Reviewer {
             o.write(s.getBytes(StandardCharsets.UTF_8));
         }
     }
-        }
-    }
 }

@@ -23,4 +23,14 @@
             android:targetPackage="app.buddy.code"
             android:targetClass="app.buddy.assistant.ShortcutActivity" />
     </shortcut>
+    <shortcut
+        android:shortcutId="chat_list"
+        android:icon="@drawable/sc_chat_list"
+        android:shortcutShortLabel="@string/shortcut_chat_list"
+        android:shortcutLongLabel="@string/shortcut_chat_list_long">
+        <intent
+            android:action="app.buddy.assistant.shortcut.CHAT_LIST"
+            android:targetPackage="app.buddy.code"
+            android:targetClass="app.buddy.assistant.ShortcutActivity" />
+    </shortcut>
 </shortcuts>

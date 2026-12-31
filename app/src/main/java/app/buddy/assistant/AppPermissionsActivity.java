@@ -178,8 +178,8 @@ public class AppPermissionsActivity extends Screen {
         final Dialog d = bottomSheet(this, protect(c)); // (as the page: only the user picks who checks the agents)
         // a reviewer that isn't signed in is greyed out
         java.util.Set<String> noReviewer = new java.util.HashSet<>();
-        for (String r : new String[]{"claude", "codex"}) if (!SetupState.signedIn(this, r)) noReviewer.add(r);
-        c.addView(segmented(this, new String[][]{{"same", getString(R.string.perms_reviewer_same)}, {"claude", "Claude Code"}, {"codex", "Codex"}},
+        for (String r : new String[]{"claude", "codex", "agy"}) if (!SetupState.signedIn(this, r)) noReviewer.add(r);
+        c.addView(segmented(this, new String[][]{{"same", getString(R.string.perms_reviewer_same)}, {"claude", "Claude Code"}, {"codex", "Codex"}, {"agy", "Antigravity"}},
                 Prefs.reviewer(this), false, v -> {
                     Prefs.setReviewer(this, v);
                     d.dismiss();
@@ -190,12 +190,12 @@ public class AppPermissionsActivity extends Screen {
         c.addView(text(this, getString(R.string.perms_reviewer_rules), 13, MUTED), sheetGap(6));
         // the reviewer's model on each harness that's signed in: quick by default
         LinearLayout models = null;
-        for (final String h : new String[]{"claude", "codex"}) {
+        for (final String h : new String[]{"claude", "codex", "agy"}) {
             if (!SetupState.signedIn(this, h)) continue;
             if (models == null) models = sheetGroup(this, c, null, 16);
             String m = Prefs.reviewerModel(this, h);
             models.addView(linkRow(this, getString(R.string.chat_model_title, Account.nameOf(h)), null,
-                    m.isEmpty() ? ("claude".equals(h) ? "Haiku" : getString(R.string.models_default)) : Models.label(h, m), v -> {
+                    m.isEmpty() ? ("claude".equals(h) ? "Haiku" : "agy".equals(h) ? Reviewer.agyDefaultLabel(this) : getString(R.string.models_default)) : Models.label(h, m), v -> {
                         d.dismiss();
                         reviewerModelSheet(this, h, m, picked -> {
                             Prefs.setReviewerModel(this, h, picked);

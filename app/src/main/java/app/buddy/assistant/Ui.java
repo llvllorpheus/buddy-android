@@ -1231,7 +1231,8 @@ final class Ui {
     /** The same for the safety checks' model: a title of its own, as the chats keep theirs. */
     static void reviewerModelSheet(Activity a, String backend, String current, Pick l) {
         modelSheet(a, a.getString(R.string.agents_small_title), a.getString(R.string.agents_small_sub), backend, current,
-                a.getString("claude".equals(backend) ? R.string.reviewer_default_claude : R.string.reviewer_default_codex), false, l);
+                a.getString("claude".equals(backend) ? R.string.reviewer_default_claude
+                        : "agy".equals(backend) ? R.string.reviewer_default_agy : R.string.reviewer_default_codex), false, l);
     }
 
     private static void modelSheet(Activity a, String title, String sub, String backend, String current, String defaultHint,

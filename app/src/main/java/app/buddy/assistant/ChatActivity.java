@@ -1813,9 +1813,7 @@ public class ChatActivity extends Screen implements ChatHub.Listener, Browser.Li
         });
         g.addView(more, full());
         g.addView(other, full());
-        // (the agent at work's conversation: another one starts its own)
-        int ctx = next.agent.equals(ses.backend) ? Models.contextPercent(ses) : -1;
-        if (ctx >= 0) c.addView(contextCard(d, ctx), full()); // how full the conversation is
+        // (context card with cache breakdown, auto-compact, and session reset shown above)
         d[0] = bottomSheet(this, c);
         d[0].show();
     }

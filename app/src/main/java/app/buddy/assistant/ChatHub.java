@@ -3740,7 +3740,7 @@ final class ChatHub {
                 }
                 ses.quietRun = wasQuiet;
                 String err = wasRule ? sendFromRule(ses, escShown, escPrompt)
-                        : (wasScheduled ? sendScheduled(ses, escShown, escPrompt) : send(ses, escShown, null, escPrompt));
+                        : (wasScheduled ? sendScheduled(ses, escShown, escPrompt, false) : send(ses, escShown, null, escPrompt));
                 if (err != null) ses.clearRouting();
             }, 300);
             return;

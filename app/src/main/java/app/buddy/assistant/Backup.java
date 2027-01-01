@@ -38,6 +38,16 @@ final class Backup {
             : new String[]{"buddy", "buddy_sessions"};
     /** OpenCode 2's database: conversations and sign-ins in one file (see the class comment). */
     private static final String OC_DB = "root/.local/share/opencode/opencode.db";
+    /** Agent sign-ins & MCP config included ONLY in password-locked encrypted full backups (.buddyenc). */
+    private static final String AUTH_PARTS = "root/.claude/.credentials.json root/.claude.json root/.claude/settings.json "
+            + "root/.codex/auth.json root/.codex/config.toml "
+            + "root/.gemini/antigravity-cli/antigravity-oauth-token root/.gemini/config "
+            + "root/.local/share/opencode/auth.json root/.grok/config.toml "
+            + "root/.copilot/config.json root/.copilot/hosts.json "
+            + "root/.pi/agent/auth.json root/.pi/agent/models.json "
+            + "root/.vibe/.env root/.vibe/config.toml root/.config/muse "
+            + "root/.hermes/auth.json root/.hermes/.env root/.hermes/config.yaml "
+            + "root/.buddy/mcp-servers.json";
     /** In Buddy's Linux, what to keep (no sign-ins): projects without their builds, skills, the agents' conversations. */
     private static final String TAR_PARTS = "root/.buddy/sessions root/.buddy/work root/.agents/skills root/.claude/projects "
             + "root/.codex/sessions "
@@ -64,15 +74,20 @@ final class Backup {
         return BackupKeys.own(k);
     }
 
-    /** A settings file without this phone's own keys (ownKey), whatever their type. */
+    /** A settings file without this phone's own keys (ownKey, or only deviceOnly when keepPortable), whatever their type. */
     static String withoutOwn(String xml) {
+        return withoutOwn(xml, false);
+    }
+
+    static String withoutOwn(String xml, boolean keepPortable) {
         java.util.regex.Matcher m = java.util.regex.Pattern.compile(
                 "\\s*<(string|set)\\s+name=\"([^\"]+)\"[^>]*?(?:/>|>.*?</\\1>)|\\s*<(boolean|int|long|float)\\s+name=\"([^\"]+)\"[^>]*/>",
                 java.util.regex.Pattern.DOTALL).matcher(xml);
         StringBuffer b = new StringBuffer();
         while (m.find()) {
             String k = m.group(2) != null ? m.group(2) : m.group(4);
-            m.appendReplacement(b, ownKey(k) ? "" : java.util.regex.Matcher.quoteReplacement(m.group()));
+            boolean drop = keepPortable ? BackupKeys.deviceOnly(k) : ownKey(k);
+            m.appendReplacement(b, drop ? "" : java.util.regex.Matcher.quoteReplacement(m.group()));
         }
         m.appendTail(b);
         return b.toString();
@@ -90,12 +105,22 @@ final class Backup {
 
     /** Writes the backup to Downloads/Buddy and returns its name. */
     static String create(Context c) throws Exception {
+        return createInternal(c, null);
+    }
+
+    /** Writes a password-locked AES-256-GCM full backup (.buddyenc) including keys, MCP servers, and agent sign-ins. */
+    static String createEncrypted(Context c, char[] password) throws Exception {
+        if (password == null || password.length == 0) throw new IllegalArgumentException("Password is empty.");
+        return createInternal(c, password);
+    }
+
+    private static String createInternal(Context c, char[] password) throws Exception {
         runs.incrementAndGet();
         if (Edition.ON_DEMAND_SERVICE) CoreService.need(c, CoreService.Why.BACKUP,
                 "backup " + Thread.currentThread().getId(), c.getString(R.string.core_why_backup));
         PrivateSeen.begin(); // (before the first look at the chats: nothing comes between the two)
         try {
-            return make(c);
+            return make(c, password);
         } finally {
             PrivateSeen.end();
             runs.decrementAndGet();
@@ -226,12 +251,18 @@ final class Backup {
         return plan.missed(PrivateSeen.added(), records);
     }
 
-    private static String make(Context c) throws Exception {
-        String name = "buddy-backup-" + new SimpleDateFormat("yyyy-MM-dd-HHmm", Locale.ROOT).format(new Date()) + ".zip";
+    private static String make(Context c, char[] password) throws Exception {
+        boolean encrypted = password != null && password.length > 0;
+        String stamp = new SimpleDateFormat("yyyy-MM-dd-HHmm", Locale.ROOT).format(new Date());
+        String name = encrypted ? "buddy-fork-full-" + stamp + ".buddyenc" : "buddy-backup-" + stamp + ".zip";
         File tmp = new File(c.getCacheDir(), "backup.zip");
         File linux = new File(c.getCacheDir(), "linux.tar.gz"), ocLinux = new File(c.getCacheDir(), "linux-opencode.tar.gz");
+        File authLinux = new File(c.getCacheDir(), "linux-auth.tar.gz");
+        File ocFullLinux = new File(c.getCacheDir(), "linux-opencode-full.tar.gz");
         linux.delete();
         ocLinux.delete();
+        authLinux.delete();
+        ocFullLinux.delete();
         opencodeLeftOut = false;
         // an incognito chat isn't in a backup: neither its file, nor what was attached to it, nor its folder in Linux.
         // Decided from one look at the chats, and at the end nothing else may have become private (becamePrivate)
@@ -285,11 +316,37 @@ final class Backup {
                 android.util.Log.w("Buddy", "backup: OpenCode's database left out: " + oc);
             }
             ocMade.delete();
+            if (encrypted) {
+                String authOut = Linux.exec(c, "cd / && rm -f /tmp/buddy-backup-auth.tar.gz; p=$(ls -d " + AUTH_PARTS + " 2>/dev/null); "
+                        + "[ -z \"$p\" ] || tar czf /tmp/buddy-backup-auth.tar.gz $p 2>&1; echo AUTH_DONE", 300);
+                File authMade = LinuxPath.file(Linux.root(c), "tmp/buddy-backup-auth.tar.gz");
+                if (authOut.contains("AUTH_DONE") && authMade.isFile()) {
+                    if (!authMade.renameTo(authLinux)) copyFile(authMade, authLinux);
+                    authMade.delete();
+                }
+                if (ocWithout.length() == 0) {
+                    String ocFullOut = Linux.exec(c, "cd / && rm -f /tmp/buddy-oc-full.tar.gz; "
+                            + "if [ -f /" + OC_DB + " ]; then tar czf /tmp/buddy-oc-full.tar.gz " + OC_DB + " 2>&1 && echo OC_FULL_DONE; fi", 300);
+                    File ocFullMade = LinuxPath.file(Linux.root(c), "tmp/buddy-oc-full.tar.gz");
+                    if (ocFullOut.contains("OC_FULL_DONE") && ocFullMade.isFile()) {
+                        if (!ocFullMade.renameTo(ocFullLinux)) copyFile(ocFullMade, ocFullLinux);
+                        ocFullMade.delete();
+                        ocLinux.delete(); // keep the full DB including sign-ins when no incognito OC sessions exist
+                        opencodeLeftOut = false;
+                    }
+                }
+            }
         }
         File prefsDir = new File(c.getApplicationInfo().dataDir, "shared_prefs");
         try (ZipOutputStream z = new ZipOutputStream(new FileOutputStream(tmp))) {
             z.putNextEntry(new ZipEntry("buddy-backup.txt"));
-            z.write(("Buddy " + BuildInfo.VERSION + " backup\n").getBytes());
+            z.write(("Buddy " + BuildInfo.VERSION + (encrypted ? " full-encrypted backup\n" : " backup\n")).getBytes("UTF-8"));
+            if (encrypted) {
+                org.json.JSONObject sec = new org.json.JSONObject(Secrets.exportAll(c));
+                z.putNextEntry(new ZipEntry("secrets.json"));
+                z.write(sec.toString().getBytes("UTF-8"));
+                z.closeEntry();
+            }
             for (String p : PREFS) {
                 // (what waited to be written is, first: the file could still hold what an incognito chat has just taken out)
                 c.getSharedPreferences(p, Context.MODE_PRIVATE).edit().commit();
@@ -299,7 +356,7 @@ final class Backup {
                 // services and their choices only make sense with their keys, which stay on this phone, nor the tokens,
                 // the paired computers' keys and this phone's pairing: the one list the restore keeps out too (BackupKeys)
                 if (p.equals("buddy")) {
-                    xml = withoutOwn(xml);
+                    xml = withoutOwn(xml, encrypted);
                     java.util.Map<String, Object> has; // (nor others' words to an incognito chat's rule)
                     try {
                         has = readPrefs(xml);
@@ -347,9 +404,13 @@ final class Backup {
             if (animCrop.isFile()) addFile(z, animCrop, "files/face.anim.crop");
             if (linux.isFile()) addFile(z, linux, "linux.tar.gz");
             if (ocLinux.isFile()) addFile(z, ocLinux, "linux-opencode.tar.gz");
+            if (encrypted && authLinux.isFile()) addFile(z, authLinux, "linux-auth.tar.gz");
+            if (encrypted && ocFullLinux.isFile()) addFile(z, ocFullLinux, "linux-opencode-full.tar.gz");
         } finally {
             linux.delete();
             ocLinux.delete();
+            authLinux.delete();
+            ocFullLinux.delete();
         }
         // something became private while the backup was made (an incognito chat begun or used, a chat switched to it):
         // it may be in the backup, which goes; also when that can't be said
@@ -363,11 +424,23 @@ final class Backup {
         ContentValues v = new ContentValues();
         v.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
         v.put(MediaStore.MediaColumns.RELATIVE_PATH, "Download/Buddy");
-        v.put(MediaStore.MediaColumns.MIME_TYPE, "application/zip");
+        v.put(MediaStore.MediaColumns.MIME_TYPE, encrypted ? "application/octet-stream" : "application/zip");
         Uri u = c.getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
         if (u == null) throw new Exception("Couldn't write to Downloads.");
-        try (OutputStream o = c.getContentResolver().openOutputStream(u); InputStream in = new FileInputStream(tmp)) {
-            pump(in, o);
+        try (OutputStream o = c.getContentResolver().openOutputStream(u)) {
+            if (encrypted) {
+                BackupCrypto.encrypt(tmp, o, password);
+            } else {
+                try (InputStream in = new FileInputStream(tmp)) {
+                    pump(in, o);
+                }
+            }
+        } catch (Exception e) {
+            try {
+                c.getContentResolver().delete(u, null, null);
+            } catch (Exception ignored) {
+            }
+            throw e;
         } finally {
             tmp.delete();
         }
@@ -380,6 +453,14 @@ final class Backup {
      * for whoever called: the page can be gone by the end, and until the restart no chat is saved any more.
      */
     static boolean restore(Context c, Uri uri) throws Exception {
+        return restore(c, uri, false, null);
+    }
+
+    /**
+     * Restores a standard backup (with optional {@code fullTrust} to import Trusted apps, safety & tool switches),
+     * or an encrypted full backup when {@code password} is non-null (always enables fullTrust + secrets + sign-ins).
+     */
+    static boolean restore(Context c, Uri uri, boolean fullTrust, char[] password) throws Exception {
         runs.incrementAndGet();
         restores.incrementAndGet();
         if (Edition.ON_DEMAND_SERVICE) CoreService.need(c, CoreService.Why.BACKUP,
@@ -394,7 +475,7 @@ final class Backup {
                         ChatHub.restoring = true;
                         return null;
                     });
-                    boolean all = restoreNow(c, uri);
+                    boolean all = restoreNow(c, uri, fullTrust, password);
                     done = true;
                     // (longer when there is more to read than that it's done)
                     restartIn(c.getApplicationContext(), all && !opencodeLeftOut ? 2500 : 6000);
@@ -432,30 +513,56 @@ final class Backup {
             if (s.incognito) throw new IllegalArgumentException(c.getString(R.string.backup_restore_incognito));
     }
 
-    private static boolean restoreNow(Context c, Uri uri) throws Exception {
+    private static boolean restoreNow(Context c, Uri uri, boolean fullTrust, char[] password) throws Exception {
+        boolean includeSecrets = password != null && password.length > 0;
+        if (includeSecrets) fullTrust = true;
         File prefsDir = new File(c.getApplicationInfo().dataDir, "shared_prefs");
         File staging = new File(c.getCacheDir(), "restore");
+        File decZip = new File(c.getCacheDir(), "restore-dec.zip");
         Linux.deleteTree(staging);
+        decZip.delete();
         staging.mkdirs();
+        try {
         boolean ok = false, linuxDone = false;
         String root = staging.getCanonicalPath() + File.separator;
-        try (InputStream in = c.getContentResolver().openInputStream(uri); ZipInputStream z = new ZipInputStream(in)) {
-            for (ZipEntry e; (e = z.getNextEntry()) != null; ) {
-                if (e.isDirectory()) continue;
-                File out = new File(staging, e.getName());
-                if (!out.getCanonicalPath().startsWith(root)) continue;
-                out.getParentFile().mkdirs();
-                try (OutputStream o = new FileOutputStream(out)) {
-                    pump(z, o);
+        if (includeSecrets) {
+            try (InputStream in = c.getContentResolver().openInputStream(uri)) {
+                BackupCrypto.decrypt(in, decZip, password);
+            } catch (BackupCrypto.WrongPasswordException wrong) {
+                throw new IllegalArgumentException(c.getString(R.string.backup_wrong_password));
+            }
+            try (InputStream in = new FileInputStream(decZip); ZipInputStream z = new ZipInputStream(in)) {
+                for (ZipEntry e; (e = z.getNextEntry()) != null; ) {
+                    if (e.isDirectory()) continue;
+                    File out = new File(staging, e.getName());
+                    if (!out.getCanonicalPath().startsWith(root)) continue;
+                    out.getParentFile().mkdirs();
+                    try (OutputStream o = new FileOutputStream(out)) {
+                        pump(z, o);
+                    }
+                    if (e.getName().equals("buddy-backup.txt")) ok = true;
                 }
-                if (e.getName().equals("buddy-backup.txt")) ok = true;
+            }
+        } else {
+            try (InputStream in = c.getContentResolver().openInputStream(uri); ZipInputStream z = new ZipInputStream(in)) {
+                for (ZipEntry e; (e = z.getNextEntry()) != null; ) {
+                    if (e.isDirectory()) continue;
+                    File out = new File(staging, e.getName());
+                    if (!out.getCanonicalPath().startsWith(root)) continue;
+                    out.getParentFile().mkdirs();
+                    try (OutputStream o = new FileOutputStream(out)) {
+                        pump(z, o);
+                    }
+                    if (e.getName().equals("buddy-backup.txt")) ok = true;
+                }
             }
         }
         if (!ok) throw new IllegalArgumentException(c.getString(R.string.backup_not_one));
         opencodeLeftOut = false;
         opencodeNoNode = false;
         File linux = new File(staging, "linux.tar.gz"), ocLinux = new File(staging, "linux-opencode.tar.gz");
-        boolean hasLinux = linux.isFile() || ocLinux.isFile();
+        File authLinux = new File(staging, "linux-auth.tar.gz"), ocFullLinux = new File(staging, "linux-opencode-full.tar.gz");
+        boolean hasLinux = linux.isFile() || ocLinux.isFile() || (includeSecrets && (authLinux.isFile() || ocFullLinux.isFile()));
         if (hasLinux && Linux.installed(c)) {
             for (File f : new File[]{linux, ocLinux}) {
                 String to = "tmp/" + (f == linux ? "buddy-restore.tar.gz" : "buddy-restore-oc.tar.gz");
@@ -514,6 +621,53 @@ final class Backup {
                 opencodeNoNode = out.contains("OC_NO_NODE");
                 android.util.Log.w("Buddy", "restore: OpenCode's database stayed this phone's: " + out);
             }
+            if (includeSecrets && authLinux.isFile()) {
+                LinuxPath.delete(Linux.root(c), "tmp/buddy-restore-auth.tar.gz");
+                LinuxPath.write(Linux.root(c), "tmp/buddy-restore-auth.tar.gz", o -> {
+                    try (InputStream in = new FileInputStream(authLinux)) {
+                        pump(in, o);
+                    }
+                }, 0600);
+                String authAllowed = "^(\\./)?(" + AUTH_PARTS.replace(".", "\\.").replace(" ", "|") + ")(/|$)";
+                String aOut = Linux.exec(c, "cd / && d=/tmp/buddy-restore-auth.d && rm -rf $d && mkdir -p $d && f=/tmp/buddy-restore-auth.tar.gz && "
+                        + "if tar tzf $f | grep -Ev '" + authAllowed + "' | grep -q . || tar tzf $f | grep -Eq '(^|/)\\.\\.(/|$)'; then echo UNSAFE; "
+                        + "else tar xzf $f -C $d && "
+                        + "D=$(readlink -f $d); find $d -type l | while IFS= read -r l; do t=$(readlink \"$l\"); "
+                        + "case \"$t\" in /*) rm -f \"$l\"; continue;; esac; "
+                        + "r=$(cd \"$(dirname \"$l\")\" && readlink -f \"$t\" 2>/dev/null); "
+                        + "k=; for q in " + AUTH_PARTS + "; do case \"$r\" in \"$D/$q\"|\"$D/$q\"/*) k=1;; esac; done; "
+                        + "[ -n \"$k\" ] || rm -f \"$l\"; done; "
+                        + "p=$(cd $d && ls -d " + AUTH_PARTS + " 2>/dev/null); { [ -z \"$p\" ] || (cd $d && tar cf - $p) | tar xf - -C /; } && echo AUTH_OK; fi; "
+                        + "rm -rf $d $f", 300);
+                if (aOut.contains("UNSAFE")) throw new IllegalArgumentException(c.getString(R.string.backup_not_one));
+                linuxDone |= aOut.contains("AUTH_OK");
+            }
+            if (includeSecrets && ocFullLinux.isFile()) {
+                LinuxPath.delete(Linux.root(c), "tmp/buddy-restore-oc-full.tar.gz");
+                LinuxPath.write(Linux.root(c), "tmp/buddy-restore-oc-full.tar.gz", o -> {
+                    try (InputStream in = new FileInputStream(ocFullLinux)) {
+                        pump(in, o);
+                    }
+                }, 0600);
+                String ocAllowedFull = "^(\\./)?" + OC_DB.replace(".", "\\.") + "$";
+                String liveDb = "/" + OC_DB;
+                String ocOut = Linux.exec(c, "cd / && f=/tmp/buddy-restore-oc-full.tar.gz && d=/tmp/buddy-restore-oc-full.d && rm -rf $d && mkdir -p $d && "
+                        + "if tar tzf $f | grep -Ev '" + ocAllowedFull + "' | grep -q . || tar tzf $f | grep -Eq '(^|/)\\.\\.(/|$)'; then echo UNSAFE; "
+                        + "else ps=; for q in /proc/[0-9]*; do case ${q#/proc/} in *[!0-9]*) continue;; esac; [ -r $q/cmdline ] || continue; "
+                        + "a=$(tr '\\0' '\\n' < $q/cmdline 2>/dev/null | head -1); "
+                        + "case \"${a##*/}\" in opencode|opencode.exe|opencode2) kill ${q#/proc/} 2>/dev/null && ps=\"$ps ${q#/proc/}\";; esac; done; "
+                        + "n=0; while [ -n \"$ps\" ] && [ $n -lt 20 ]; do s=; for i in $ps; do [ -d /proc/$i ] && s=\"$s $i\"; done; "
+                        + "ps=$s; [ -n \"$ps\" ] && sleep 0.5; n=$((n+1)); done; "
+                        + "for i in $ps; do kill -9 $i 2>/dev/null; done; [ -n \"$ps\" ] && sleep 0.5; "
+                        + "rm -f " + liveDb + "-wal " + liveDb + "-shm && tar xzf $f -C $d && "
+                        + "mkdir -p \"$(dirname " + liveDb + ")\" && cp -f $d/" + OC_DB + " " + liveDb + " && chmod 600 " + liveDb + " && echo OC_FULL_OK; fi; "
+                        + "rm -rf $d $f", 300);
+                if (ocOut.contains("UNSAFE")) throw new IllegalArgumentException(c.getString(R.string.backup_not_one));
+                if (ocOut.contains("OC_FULL_OK")) {
+                    opencodeLeftOut = false;
+                    linuxDone = true;
+                }
+            }
         }
         File att = new File(staging, "files/attachments");
         if (att.isDirectory()) {
@@ -546,7 +700,7 @@ final class Backup {
                 String n = f.getName();
                 if (!f.isFile() || !n.endsWith(".json")) continue;
                 String chat = BackupChats.restored(new String(java.nio.file.Files.readAllBytes(f.toPath()), "UTF-8"),
-                        n.substring(0, n.length() - 5), Edition.FULL, Prefs.devMode(c));
+                        n.substring(0, n.length() - 5), Edition.FULL, Prefs.devMode(c), fullTrust);
                 if (chat != null) ChatsSwap.write(new File(fresh, n), chat.getBytes("UTF-8"));
             }
             for (String p : PREFS) {
@@ -558,7 +712,7 @@ final class Backup {
                     buddy = has;
                     continue;
                 } else if (p.equals("buddy_sessions")) {
-                    java.util.Map<String, String> before = BackupChats.before(has.get("all"), Edition.FULL, Prefs.devMode(c));
+                    java.util.Map<String, String> before = BackupChats.before(has.get("all"), Edition.FULL, Prefs.devMode(c), fullTrust);
                     if (before != null) { // (where both are there, the setting holds the whole list: Sessions.load)
                         fresh = swap.begin();
                         for (java.util.Map.Entry<String, String> e : before.entrySet())
@@ -580,9 +734,22 @@ final class Backup {
             if (!sessions.flush()) throw new Exception(c.getString(R.string.hub_something_wrong)); // (a save under way ends first)
             swap.swap();
             swapped = true;
-            if (buddy != null) { // Buddy's settings: the backup's, except what stays this phone's (see merge)
+            if (includeSecrets) {
+                File secFile = new File(staging, "secrets.json");
+                if (secFile.isFile()) {
+                    org.json.JSONObject sec = new org.json.JSONObject(
+                            new String(java.nio.file.Files.readAllBytes(secFile.toPath()), "UTF-8"));
+                    java.util.Map<String, String> imported = new java.util.LinkedHashMap<>();
+                    for (java.util.Iterator<String> it = sec.keys(); it.hasNext(); ) {
+                        String k = it.next();
+                        if (!sec.isNull(k)) imported.put(k, sec.getString(k));
+                    }
+                    Secrets.importAll(c, imported);
+                }
+            }
+            if (buddy != null) { // Buddy's settings: fullTrust imports trust/safety/tool switches (plus secrets if encrypted)
                 android.content.SharedPreferences sp = c.getSharedPreferences("buddy", Context.MODE_PRIVATE);
-                java.util.Map<String, Object> merged = merge(c, buddy, sp.getAll());
+                java.util.Map<String, Object> merged = merge(c, buddy, sp.getAll(), fullTrust, includeSecrets);
                 android.content.SharedPreferences.Editor e = sp.edit().clear();
                 for (java.util.Map.Entry<String, Object> v : merged.entrySet()) put(e, v.getKey(), v.getValue());
                 e.commit();
@@ -602,8 +769,11 @@ final class Backup {
             }
         }
         boolean skipped = hasLinux && !linuxDone;
-        Linux.deleteTree(staging);
         return !skipped;
+        } finally {
+            decZip.delete();
+            Linux.deleteTree(staging);
+        }
     }
 
     /** Starts Buddy again in a new process, so the restored settings and chats are what it reads. */
@@ -624,7 +794,24 @@ final class Backup {
      * notification rules that differ from this phone's arrive paused: both act without asking, so they start with
      * the user's own OK here.
      */
-    private static java.util.Map<String, Object> merge(Context c, java.util.Map<String, Object> backup, java.util.Map<String, ?> mine) {
+    private static java.util.Map<String, Object> merge(Context c, java.util.Map<String, Object> backup,
+                                                       java.util.Map<String, ?> mine, boolean fullTrust, boolean includeSecrets) {
+        if (fullTrust) {
+            java.util.Map<String, Object> out = new java.util.LinkedHashMap<>();
+            java.util.Map<String, Object> all = BackupKeys.knownFull(backup, includeSecrets);
+            for (java.util.Map.Entry<String, Object> e : all.entrySet()) {
+                String k = e.getKey();
+                if (!Edition.FULL && Edition.restoreSkips(k, e.getValue())) continue;
+                out.put(k, e.getValue());
+            }
+            for (java.util.Map.Entry<String, ?> e : mine.entrySet()) {
+                String k = e.getKey();
+                if (BackupKeys.deviceOnly(k) || (!includeSecrets && BackupKeys.own(k) && !k.startsWith("agent_default_"))) {
+                    out.put(k, e.getValue());
+                }
+            }
+            return out;
+        }
         backup = BackupKeys.known(backup);
         java.util.Map<String, Object> out = new java.util.LinkedHashMap<>();
         for (java.util.Map.Entry<String, Object> e : backup.entrySet()) {

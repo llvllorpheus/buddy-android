@@ -42,6 +42,11 @@ final class BackupKeys {
             // incognito chats' leftovers still being removed (their ids and folder names: PrivateLeft)
             "private_left"));
 
+    /** Keys inside OWN that are portable inside a password-locked encrypted full backup (not bound to one phone/app instance). */
+    private static final Set<String> PORTABLE_OWN = new HashSet<>(Arrays.asList(
+            "providers", "mcp_servers", "speech_server", "tailnet_devices",
+            "opencode_account", "opencode_go", "opencode_models", "opencode_free_only"));
+
     /**
      * Settings a backup can't loosen: on restore this phone's own values stay. A backup is a file from outside, and
      * one made to harm (or just made on a phone set up differently) shouldn't switch on phone commands, Linux tools
@@ -74,12 +79,12 @@ final class BackupKeys {
 
     static {
         taken(Boolean.class, "accent_wallpaper", "assist_unlocked_only", "bg_default", "bg_mute", "browser", "bubble",
-                "bubble_hide_in_app", "debug_lock", "files_hidden", "had_reply", "listen_pause_media", "live_continue",
+                "bubble_hide_in_app", "debug_lock", "files_hidden", "had_reply", "lean_screen", "listen_pause_media", "live_continue",
                 "live_hint_shown", "local_setup", "menu_hinted", "new_chat_default_agent", "onboarded",
-                "phone_control_off_listed", "routines_hidden", "rules_on", "speak", "speak_pause_media",
+                "phone_control_off_listed", "prune_screens", "routines_hidden", "rules_on", "show_token_hud", "speak", "speak_pause_media",
                 "tap_to_talk", // (from before tap_action)
                 "term_awake", "thinking_open", "thumb_mini", "update_notices", "voice_cards", "web_screens");
-        taken(Integer.class, "accent", "aside_closed", "aside_dark", "aside_left", "bx", "by", "helper_version", "menu_peeks", "menu_tips", "onboard_step", "onboard_v",
+        taken(Integer.class, "accent", "aside_closed", "aside_dark", "aside_left", "auto_compact_tokens", "bx", "by", "helper_version", "menu_peeks", "menu_tips", "onboard_step", "onboard_v",
                 "pruned_for");
         taken(Long.class, "helper_at", "left_chat_at", "update_checked_at", "voice_max_ms", "voice_pause_ms", "watch_until");
         taken(Float.class, "term_font", "thumb_scale", "thumb_x", "thumb_y");
@@ -96,9 +101,30 @@ final class BackupKeys {
         for (String k : keys) TAKEN.put(k, type);
     }
 
+    /** Strictly tied to this phone/app instance (never copied even in an encrypted full backup). */
+    static boolean deviceOnly(String k) {
+        return OWN.contains(k) && !PORTABLE_OWN.contains(k);
+    }
+
     /** This phone's own: neither in a backup nor taken from one. */
     static boolean own(String k) {
         return OWN.contains(k) || k.startsWith("agent_default_");
+    }
+
+    /** Every valid setting for a full restore (includes trust/safety/tool switches; includes PORTABLE_OWN only with secrets). */
+    static Map<String, Object> knownFull(Map<String, Object> backup, boolean includeSecrets) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        for (Map.Entry<String, Object> e : backup.entrySet()) {
+            String k = e.getKey();
+            Object v = e.getValue();
+            if (deviceOnly(k)) continue;
+            if (!includeSecrets && PORTABLE_OWN.contains(k)) continue;
+            if (v instanceof String || v instanceof Boolean || v instanceof Integer
+                    || v instanceof Long || v instanceof Float || v instanceof Set) {
+                out.put(k, v);
+            }
+        }
+        return out;
     }
 
     /** Never taken from a backup: this phone's own value stays (or none). */

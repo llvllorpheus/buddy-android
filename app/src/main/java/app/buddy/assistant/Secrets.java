@@ -57,6 +57,24 @@ final class Secrets {
         sp(c).edit().remove(name).apply();
     }
 
+    /** Decrypts and returns every saved secret for encrypted full backup export. */
+    static synchronized java.util.Map<String, String> exportAll(Context c) {
+        java.util.Map<String, String> out = new java.util.LinkedHashMap<>();
+        for (String name : sp(c).getAll().keySet()) {
+            String value = get(c, name);
+            if (value != null) out.put(name, value);
+        }
+        return out;
+    }
+
+    /** Imports plaintext secrets into this app's Android Keystore-backed store during encrypted full restore. */
+    static synchronized void importAll(Context c, java.util.Map<String, String> map) throws Exception {
+        if (map == null) return;
+        for (java.util.Map.Entry<String, String> e : map.entrySet()) {
+            if (e.getKey() != null && e.getValue() != null) put(c, e.getKey(), e.getValue());
+        }
+    }
+
     private static SecretKey key() throws Exception {
         KeyStore ks = KeyStore.getInstance("AndroidKeyStore");
         ks.load(null);

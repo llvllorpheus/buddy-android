@@ -21,30 +21,40 @@ final class BackupChats {
      * its file is (its id is also its folder's name). full: the full Buddy; linuxTools: new chats have them here.
      */
     static String restored(String json, String id, boolean full, boolean linuxTools) {
+        return restored(json, id, full, linuxTools, false);
+    }
+
+    /**
+     * Same as above, but when {@code fullTrust} is true, keeps per-chat approvals, allowed apps, shell_ask, tool
+     * overrides and Linux tools flags from the backup.
+     */
+    static String restored(String json, String id, boolean full, boolean linuxTools, boolean fullTrust) {
         try {
             JSONObject o = new JSONObject(json);
             if (!id(id) || !id.equals(o.optString("id"))) return null;
             if (!o.optString("parent").isEmpty() && !id(o.optString("parent"))) o.put("parent", "");
-            // every restored chat asks as App permissions say: "Routine allowed", and the apps it may send in without a
-            // card, are chosen on this phone, by hand
-            o.remove("approvals");
-            o.remove("allowed");
-            o.remove("shell_ask"); // (nor does it run phone commands without cards: chosen on this phone, by hand)
             if (!full) o.remove("background"); // (about other apps' screens, which nothing here shows)
-            // nor does a chat switch on a tool for itself that this phone has off (say, reading SMS): only its
-            // "off" choices come along (Chat options → Tools)
-            JSONObject tools = o.optJSONObject("tools");
-            if (tools != null) {
-                JSONObject off = new JSONObject();
-                for (Iterator<String> k = tools.keys(); k.hasNext(); ) {
-                    String n = k.next();
-                    if (!tools.optBoolean(n, true)) off.put(n, false);
+            if (!fullTrust) {
+                // every restored chat asks as App permissions say: "Routine allowed", and the apps it may send in without a
+                // card, are chosen on this phone, by hand
+                o.remove("approvals");
+                o.remove("allowed");
+                o.remove("shell_ask"); // (nor does it run phone commands without cards: chosen on this phone, by hand)
+                // nor does a chat switch on a tool for itself that this phone has off (say, reading SMS): only its
+                // "off" choices come along (Chat options → Tools)
+                JSONObject tools = o.optJSONObject("tools");
+                if (tools != null) {
+                    JSONObject off = new JSONObject();
+                    for (Iterator<String> k = tools.keys(); k.hasNext(); ) {
+                        String n = k.next();
+                        if (!tools.optBoolean(n, true)) off.put(n, false);
+                    }
+                    o.put("tools", off);
                 }
-                o.put("tools", off);
+                // nor does a chat bring Linux tools along onto a phone that starts chats without them: a chat with a
+                // scheduled task would run with a shell there unseen. The user switches them on again in the chat
+                if (!linuxTools) o.put("dev", false);
             }
-            // nor does a chat bring Linux tools along onto a phone that starts chats without them: a chat with a
-            // scheduled task would run with a shell there unseen. The user switches them on again in the chat
-            if (!linuxTools) o.put("dev", false);
             return o.toString();
         } catch (JSONException notAChat) {
             return null;
@@ -56,13 +66,17 @@ final class BackupChats {
      * backup has none there, or none that can be read.
      */
     static Map<String, String> before(Object all, boolean full, boolean linuxTools) {
+        return before(all, full, linuxTools, false);
+    }
+
+    static Map<String, String> before(Object all, boolean full, boolean linuxTools, boolean fullTrust) {
         if (!(all instanceof String)) return null;
         Map<String, String> out = new LinkedHashMap<>();
         try {
             JSONArray a = new JSONArray((String) all);
             for (int i = 0; i < a.length(); i++) {
                 JSONObject o = a.optJSONObject(i);
-                String id = o == null ? "" : o.optString("id"), chat = o == null ? null : restored(o.toString(), id, full, linuxTools);
+                String id = o == null ? "" : o.optString("id"), chat = o == null ? null : restored(o.toString(), id, full, linuxTools, fullTrust);
                 if (chat != null) out.put(id, chat);
             }
         } catch (JSONException odd) {

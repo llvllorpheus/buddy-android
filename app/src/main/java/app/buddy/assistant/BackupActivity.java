@@ -22,7 +22,7 @@ public class BackupActivity extends Screen {
     /** How it goes, or how it went; and the day and size of the last backup. */
     private TextView status, last;
     private ScrollView said;
-    private Button backup, restore;
+    private Button backup, backupFull, restore;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -116,8 +116,15 @@ public class BackupActivity extends Screen {
         last.setVisibility(View.GONE);
         foot.addView(last, full());
         backup = button(this, getString(R.string.backup_now), true);
-        backup.setOnClickListener(v -> run(true, null));
+        backup.setOnClickListener(v -> run(true, null, false, null));
         foot.addView(backup, big(0));
+        backupFull = button(this, getString(R.string.backup_full_encrypted), false);
+        backupFull.setOnClickListener(v -> createEncryptedSheet());
+        foot.addView(backupFull, big(8));
+        TextView fullNote = text(this, getString(R.string.backup_full_encrypted_note), 12, MUTED);
+        fullNote.setGravity(Gravity.CENTER);
+        fullNote.setPaddingRelative(0, dp(this, 4), 0, 0);
+        foot.addView(fullNote, full());
         restore = button(this, getString(R.string.backup_restore), false);
         restore.setOnClickListener(v -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
                 .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), PICK));
@@ -199,12 +206,120 @@ public class BackupActivity extends Screen {
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
         if (req != PICK || res != RESULT_OK || data == null || data.getData() == null) return;
-        android.net.Uri uri = data.getData();
-        confirmSheet(this, getString(R.string.backup_restore_title), getString(R.string.backup_restore_text),
-                getString(R.string.backup_restore_action), true, true, () -> run(false, uri));
+        final android.net.Uri uri = data.getData();
+        new Thread(() -> {
+            final boolean enc = BackupCrypto.isEncrypted(this, uri);
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                if (enc) restoreEncryptedSheet(uri);
+                else restoreStandardSheet(uri);
+            });
+        }, "backup-peek").start();
     }
 
-    private void run(boolean make, android.net.Uri from) {
+    private android.widget.EditText passwordField(String hint) {
+        android.widget.EditText et = new android.widget.EditText(this);
+        et.setHint(hint);
+        et.setHintTextColor(MUTED);
+        et.setTextColor(TEXT);
+        et.setTextSize(15);
+        et.setSingleLine(true);
+        et.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        et.setPaddingRelative(dp(this, 14), dp(this, 12), dp(this, 14), dp(this, 12));
+        et.setBackground(rounded(this, CARD2, 12));
+        return et;
+    }
+
+    private void createEncryptedSheet() {
+        LinearLayout c = column(this);
+        sheetTitle(c, getString(R.string.backup_full_encrypted), getString(R.string.backup_full_encrypted_desc));
+        android.widget.EditText pw1 = passwordField(getString(R.string.backup_password_hint));
+        LinearLayout.LayoutParams p1 = full();
+        p1.topMargin = dp(this, 14);
+        c.addView(pw1, p1);
+        android.widget.EditText pw2 = passwordField(getString(R.string.backup_password_confirm_hint));
+        LinearLayout.LayoutParams p2 = full();
+        p2.topMargin = dp(this, 10);
+        c.addView(pw2, p2);
+        TextView err = text(this, "", 13, ERR);
+        err.setPaddingRelative(0, dp(this, 8), 0, 0);
+        err.setVisibility(View.GONE);
+        c.addView(err, full());
+        Button go = button(this, getString(R.string.backup_full_encrypted_action), true);
+        LinearLayout.LayoutParams gp = big(14);
+        c.addView(go, gp);
+        final android.app.Dialog d = bottomSheet(this, protect(c));
+        go.setOnClickListener(v -> {
+            String s1 = pw1.getText().toString();
+            String s2 = pw2.getText().toString();
+            if (s1.length() < 6) {
+                err.setText(R.string.backup_password_short);
+                err.setVisibility(View.VISIBLE);
+                return;
+            }
+            if (!s1.equals(s2)) {
+                err.setText(R.string.backup_password_mismatch);
+                err.setVisibility(View.VISIBLE);
+                return;
+            }
+            char[] pw = s1.toCharArray();
+            pw1.setText("");
+            pw2.setText("");
+            d.dismiss();
+            run(true, null, true, pw);
+        });
+        d.show();
+    }
+
+    private void restoreEncryptedSheet(android.net.Uri uri) {
+        LinearLayout c = column(this);
+        sheetTitle(c, getString(R.string.backup_restore_encrypted_title), getString(R.string.backup_restore_encrypted_text));
+        android.widget.EditText pwBox = passwordField(getString(R.string.backup_password_hint));
+        LinearLayout.LayoutParams pp = full();
+        pp.topMargin = dp(this, 14);
+        c.addView(pwBox, pp);
+        TextView err = text(this, "", 13, ERR);
+        err.setPaddingRelative(0, dp(this, 8), 0, 0);
+        err.setVisibility(View.GONE);
+        c.addView(err, full());
+        Button go = button(this, getString(R.string.backup_restore_action), true);
+        c.addView(go, big(14));
+        final android.app.Dialog d = bottomSheet(this, protect(c));
+        go.setOnClickListener(v -> {
+            String s = pwBox.getText().toString();
+            if (s.isEmpty()) {
+                err.setText(R.string.backup_password_short);
+                err.setVisibility(View.VISIBLE);
+                return;
+            }
+            char[] pw = s.toCharArray();
+            pwBox.setText("");
+            d.dismiss();
+            run(false, uri, true, pw);
+        });
+        d.show();
+    }
+
+    private void restoreStandardSheet(android.net.Uri uri) {
+        LinearLayout c = column(this);
+        sheetTitle(c, getString(R.string.backup_restore_title), getString(R.string.backup_restore_text));
+        final boolean[] fullTrust = {true};
+        LinearLayout sw = switchRow(this, getString(R.string.backup_full_restore_toggle),
+                getString(R.string.backup_full_restore_toggle_info), true, on -> fullTrust[0] = on);
+        LinearLayout.LayoutParams sp = full();
+        sp.topMargin = dp(this, 12);
+        c.addView(sw, sp);
+        Button go = button(this, getString(R.string.backup_restore_action), true);
+        c.addView(go, big(14));
+        final android.app.Dialog d = bottomSheet(this, protect(c));
+        go.setOnClickListener(v -> {
+            d.dismiss();
+            run(false, uri, fullTrust[0], null);
+        });
+        d.show();
+    }
+
+    private void run(boolean make, android.net.Uri from, boolean fullTrust, char[] password) {
         enable(false);
         say(getString(make ? R.string.backup_making : R.string.backup_restoring));
         new Thread(() -> {
@@ -212,10 +327,11 @@ public class BackupActivity extends Screen {
             boolean restored = false; // (then Buddy starts again in a moment: Backup sees to it)
             try {
                 if (make) {
-                    msg = getString(R.string.backup_made, Backup.create(this));
+                    String made = password != null ? Backup.createEncrypted(this, password) : Backup.create(this);
+                    msg = getString(R.string.backup_made, made);
                     if (Backup.opencodeLeftOut) msg += "\n" + getString(R.string.backup_opencode_left_out);
                 } else {
-                    boolean all = Backup.restore(this, from);
+                    boolean all = Backup.restore(this, from, fullTrust, password);
                     msg = getString(all ? R.string.backup_restored : R.string.backup_restored_no_linux);
                     // (installing OpenCode then helps only when Node was missing; otherwise the two files didn't fit together)
                     if (Backup.opencodeLeftOut) msg = getString(Backup.opencodeNoNode ? R.string.backup_opencode_kept
@@ -224,6 +340,8 @@ public class BackupActivity extends Screen {
                 }
             } catch (Exception e) {
                 msg = getString(R.string.backup_failed, String.valueOf(e.getMessage()));
+            } finally {
+                if (password != null) java.util.Arrays.fill(password, '\0');
             }
             final String m = msg;
             final boolean ends = restored;
@@ -240,7 +358,7 @@ public class BackupActivity extends Screen {
     }
 
     private void enable(boolean on) {
-        for (Button b : new Button[]{backup, restore}) {
+        for (Button b : new Button[]{backup, backupFull, restore}) {
             b.setEnabled(on);
             b.setAlpha(on ? 1f : 0.5f);
         }

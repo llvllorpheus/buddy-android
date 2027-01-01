@@ -495,8 +495,11 @@ public class StorageActivity extends Screen {
         String[] cols = {MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.SIZE,
                 MediaStore.MediaColumns.DATE_MODIFIED};
         try (Cursor cur = c.getContentResolver().query(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cols,
-                MediaStore.MediaColumns.RELATIVE_PATH + " LIKE ? AND " + MediaStore.MediaColumns.DISPLAY_NAME + " LIKE ?",
-                new String[]{"Download/Buddy/%", "buddy-backup-%.zip"}, MediaStore.MediaColumns.DATE_MODIFIED + " DESC")) {
+                MediaStore.MediaColumns.RELATIVE_PATH + " LIKE ? AND ("
+                        + MediaStore.MediaColumns.DISPLAY_NAME + " LIKE ? OR "
+                        + MediaStore.MediaColumns.DISPLAY_NAME + " LIKE ?)",
+                new String[]{"Download/Buddy/%", "buddy-backup-%.zip", "buddy-fork-full-%.buddyenc"},
+                MediaStore.MediaColumns.DATE_MODIFIED + " DESC")) {
             while (cur != null && cur.moveToNext()) {
                 BackupFile f = new BackupFile();
                 f.uri = android.content.ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cur.getLong(0));
